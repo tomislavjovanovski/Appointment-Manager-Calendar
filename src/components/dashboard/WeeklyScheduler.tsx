@@ -227,7 +227,7 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
   };
 
   const handleCellClick = (start: Date, end: Date) => {
-    if (!isWorkingDay(start)) {
+    if (start.getTime() < Date.now() || !isWorkingDay(start)) {
       return;
     }
 
@@ -243,6 +243,10 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
   ) => {
     const apt = (originalEvent?.appointment ?? originalEvent) as Appointment;
     try {
+      if (updatedEvent.start.getTime() < Date.now()) {
+        toast({ title: t('common.error'), description: t('appointment.pastStart'), variant: 'destructive' });
+        return originalEvent;
+      }
       if (!isWorkingDay(updatedEvent.start)) {
         toast({
           title: t('common.error'),
@@ -580,7 +584,9 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                   const blockedSlot = isBlocked && start && end
                     ? blockedSlots?.find((slot) => new Date(slot.startTime).getTime() === start.getTime() && new Date(slot.endTime).getTime() === end.getTime())
                     : undefined;
-                  const isEnabled = Boolean(start && end && onClick && isWorkingDay(start) && isWithinHours && !isBlocked);
+                  const isWorkingSlot = Boolean(start && end && isWorkingDay(start) && isWithinHours && !isBlocked);
+                  const isPast = isWorkingSlot && start && start.getTime() < Date.now();
+                  const isEnabled = Boolean(isWorkingSlot && !isPast && onClick);
 
                   return (
                     <div
@@ -588,12 +594,13 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                       data-slot-day={start?.getDay()}
                       data-slot-time={label}
                       data-booking-label={isEnabled ? t('dashboard.addAppointment') : undefined}
+                      data-past-label={isPast ? t('dashboard.pastSlot') : undefined}
                       data-hour-boundary={end?.getMinutes() === 0 ? 'true' : undefined}
                       data-half-hour-boundary={end?.getMinutes() === 30 ? 'true' : undefined}
                       data-working-day={isEnabled ? 'true' : 'false'}
                       data-blocked={isBlocked ? 'true' : 'false'}
                       aria-disabled={isEnabled ? 'false' : 'true'}
-                      onDrop={onDrop}
+                      onDrop={isEnabled ? onDrop : undefined}
                       onDragOver={(event) => {
                         if (!isEnabled) {
                           return;
@@ -613,7 +620,7 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                         event.currentTarget.classList.remove('bg-primary/10');
                       }}
                       onClick={() => {
-                        if (isEnabled && start && end && onClick) onClick(start, end);
+                        if (isEnabled && start && start.getTime() >= Date.now() && end && onClick) onClick(start, end);
                       }}
                       className={cn(
                         'relative h-full w-full transition-colors',

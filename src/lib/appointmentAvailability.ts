@@ -59,6 +59,7 @@ export function getAvailableStarts(
   settings: AppointmentSettings,
   appointments: Appointment[],
   excludedId?: string,
+  notBefore = -Infinity,
 ): Date[] {
   if (![30, 45, 60, 90, 120].includes(duration)) return [];
   const slots = getWorkingTimeSlots(day, settings, duration);
@@ -71,6 +72,7 @@ export function getAvailableStarts(
   }));
   const occupied = occupiedInRange(appointments, rangeStart, rangeEnd, true, excludedId);
   return slots.filter((start) => {
+    if (start.getTime() < notBefore) return false;
     const end = new Date(start);
     end.setMinutes(end.getMinutes() + duration);
     return !isBlockedSlot(settings, start, end) &&
@@ -144,11 +146,12 @@ export function getAvailableStartDurations(
   settings: AppointmentSettings,
   appointments: Appointment[],
   excludedId?: string,
+  notBefore = -Infinity,
 ): Map<number, number> {
   const durations = new Map<number, number>();
   for (const duration of [120, 90, 60, 45, 30]) {
     if (duration > requestedDuration) continue;
-    for (const start of getAvailableStarts(day, duration, settings, appointments, excludedId)) {
+    for (const start of getAvailableStarts(day, duration, settings, appointments, excludedId, notBefore)) {
       if (!durations.has(start.getTime())) durations.set(start.getTime(), duration);
     }
   }

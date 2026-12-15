@@ -162,13 +162,13 @@ export function createApp({ dataStore, dataDir, auth }) {
 
   app.post('/api/appointments', asyncRoute(async (req, res) => {
     requireObjectPayload(req.body, 'Appointment');
-    const appointment = await dataStore.createAppointment(req.body);
+    const appointment = await dataStore.createAppointment(req.body, Date.now());
     res.status(201).json(appointment);
   }));
 
   app.put('/api/appointments/:id', asyncRoute(async (req, res) => {
     requireObjectPayload(req.body, 'Appointment');
-    const appointment = await dataStore.updateAppointment(req.params.id, req.body);
+    const appointment = await dataStore.updateAppointment(req.params.id, req.body, Date.now());
     res.json(appointment);
   }));
 

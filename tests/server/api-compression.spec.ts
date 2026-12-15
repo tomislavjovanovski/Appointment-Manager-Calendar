@@ -94,10 +94,11 @@ test('API JSON is gzipped only when the client allows it and the data is unchang
     expect(anonymous.headers['content-type']).toMatch(/application\/json/);
 
     // Compressed responses do not change what is stored: writes are plain JSON files with the same semantics.
+    const future = Date.now() + 86_400_000;
     const created = await rawRequest(`${url}/api/appointments`, {
       Cookie: cookie, 'X-CSRF-Token': csrfToken!, 'Content-Type': 'application/json', 'Accept-Encoding': 'gzip',
     }, 'POST', JSON.stringify({
-      patientId: patient.id, title: 'New', startTime: '2026-06-01T08:00:00.000Z', endTime: '2026-06-01T08:30:00.000Z',
+      patientId: patient.id, title: 'New', startTime: new Date(future).toISOString(), endTime: new Date(future + 1_800_000).toISOString(),
       duration: 30, type: 'procedure', status: 'scheduled',
     }));
     expect(created.status).toBe(201);
@@ -108,6 +109,20 @@ test('API JSON is gzipped only when the client allows it and the data is unchang
     expect(JSON.parse(stored).find((item: { id: string }) => item.id === createdBody.id)).toEqual(createdBody);
     const refreshed = JSON.parse(gunzipSync((await get('/api/appointments', 'gzip')).body).toString('utf8'));
     expect(refreshed).toEqual(JSON.parse(stored));
+
+    const headers = { Cookie: cookie, 'X-CSRF-Token': csrfToken!, 'Content-Type': 'application/json' };
+    const expired = Date.now() - 60_000;
+    const past = { startTime: new Date(expired).toISOString(), endTime: new Date(expired + 1_800_000).toISOString() };
+    const rejected = await rawRequest(`${url}/api/appointments`, headers, 'POST',
+      JSON.stringify({ ...past, patientId: patient.id, title: 'Late booking', duration: 30, type: 'procedure' }));
+    expect(rejected.status).toBe(400);
+    expect(rejected.body.toString()).toContain('in the past');
+    const moved = await rawRequest(`${url}/api/appointments/${createdBody.id}`, headers, 'PUT', JSON.stringify(past));
+    expect(moved.status).toBe(400);
+    expect(await fs.readFile(options.appointmentsFile, 'utf8')).toEqual(stored);
+    const notes = await rawRequest(`${url}/api/appointments/a0`, headers, 'PUT', JSON.stringify({ notes: 'Correction' }));
+    expect(notes.status).toBe(200);
+    expect(JSON.parse(notes.body.toString())).toMatchObject({ notes: 'Correction', startTime: appointments[0].startTime });
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await fs.rm(dir, { recursive: true, force: true });

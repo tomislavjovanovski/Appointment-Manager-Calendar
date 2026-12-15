@@ -10,6 +10,20 @@ const code = ts.transpileModule(source, {
 }).outputText;
 new Function('exports', code)(exports);
 
+test('booking excludes previous dates and elapsed starts but keeps future choices', () => {
+  const today = new Date(2026, 10, 10, 10, 0, 1);
+  const yesterday = new Date(2026, 10, 9);
+  const tomorrow = new Date(2026, 10, 11);
+  const settings = { workingDays: [1, 2, 3], startTime: '09:00', endTime: '12:00' };
+  const starts = day => exports.getAvailableStarts(day, 30, settings, [], undefined, today.getTime());
+  assert.deepEqual(starts(yesterday), []);
+  assert.equal(starts(today)[0].getTime(), new Date(2026, 10, 10, 10, 15).getTime());
+  assert.equal(starts(tomorrow)[0].getHours(), 9);
+  const durations = exports.getAvailableStartDurations(today, 60, settings, [], undefined, today.getTime());
+  assert.equal(durations.has(new Date(2026, 10, 10, 10).getTime()), false);
+  assert.equal(durations.get(new Date(2026, 10, 10, 10, 15).getTime()), 60);
+});
+
 test('availability ignores unrelated history without changing overlaps, exclusions, or local-time boundaries', () => {
   const originalTimezone = process.env.TZ;
   try {

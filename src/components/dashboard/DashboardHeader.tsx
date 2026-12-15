@@ -36,7 +36,7 @@ export function DashboardHeader({ brandName, logoDataUrl, navigation, onCreateAp
     const days = cachedDays?.length ? cachedDays : workingDays;
     const date = Array.from({ length: 7 }, (_, offset) => addDays(today, offset))
       .find((candidate) => days.includes(candidate.getDay())) ?? today;
-    onCreateAppointment(date);
+    onCreateAppointment(new Date(Math.ceil(date.getTime() / 900_000) * 900_000));
   };
 
   return (

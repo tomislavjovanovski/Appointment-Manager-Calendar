@@ -40,6 +40,7 @@ It is a tool for dental teams, not a patient-facing dentist directory or a clini
 **Calendar and appointments**
 - Create appointments for new or existing patients.
 - Hover over an open desktop slot to see **+ Add appointment**. Click to open booking with that start selected. The form highlights the available date and time range and confirms a selected patient in teal.
+- New bookings and rescheduling require a start time that has not passed, including today. Hovering over a past working slot shows **This time has passed** instead of the booking action. The API enforces this using server time. Existing visits remain editable for notes and status changes without changing their schedule.
 - Edit, delete, and drag appointments to reschedule on desktop.
 - On desktop, the same header keeps navigation, Find next available and New appointment accessible across Calendar, Patients, Statistics and Settings. Add patient stays on the Patients page.
 - Shared dialogs and menus fade without moving the content. The system reduced-motion preference disables these fades and control transitions.

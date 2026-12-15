@@ -288,9 +288,19 @@ All colors MUST be HSL.
       background-color: hsl(var(--primary) / 0.08);
     }
 
+    .weekly-scheduler .booking-slot:hover:not(:active)::after,
+    .weekly-scheduler [data-past-label]:hover::after {
+      @apply pointer-events-none absolute inset-0 grid place-items-center whitespace-normal text-center text-[15px] font-medium leading-tight;
+    }
+
     .weekly-scheduler .booking-slot:hover:not(:active)::after {
       content: "+\00a0" attr(data-booking-label);
-      @apply pointer-events-none absolute inset-0 grid place-items-center whitespace-normal text-center text-[15px] font-medium leading-tight text-primary;
+      @apply text-primary;
+    }
+
+    .weekly-scheduler [data-past-label]:hover::after {
+      content: attr(data-past-label);
+      @apply text-muted-foreground;
     }
   }
 

@@ -103,8 +103,11 @@ const Index = () => {
     toast({ title: t('common.error'), description: t('appointment.loadFailed'), variant: 'destructive' });
   }, [t, toast]);
 
-  const handleCreateAppointment = (date: Date) => {
-    console.log('handleCreateAppointment called with:', date);
+  const handleCreateAppointment = (date?: Date) => {
+    if (date && date.getTime() < Date.now()) {
+      toast({ title: t('appointment.pastStart'), variant: 'destructive' });
+      return;
+    }
     setSelectedAppointment(null);
     setSelectedDuration(undefined);
     setSelectedDate(date);
@@ -394,7 +397,7 @@ const Index = () => {
       if (!unchangedSchedule) {
         const settings = await settingsStorage.get(true);
         const start = new Date(startMs);
-        const available = getAvailableStarts(start, durationMinutes, settings, existingAppointments, selectedAppointment?.id)
+        const available = getAvailableStarts(start, durationMinutes, settings, existingAppointments, selectedAppointment?.id, Date.now())
           .some((candidate) => candidate.getTime() === startMs);
         if (!available) {
           const error = new Error(t('appointment.unavailableStart'));
@@ -619,7 +622,7 @@ const Index = () => {
             type="button"
             size="icon"
             aria-label={t('dashboard.newAppointment')}
-            onClick={() => handleCreateAppointment(new Date())}
+            onClick={() => handleCreateAppointment()}
             className="h-10 w-10 rounded-xl shadow-sm"
           >
             <Plus className="h-5 w-5" />

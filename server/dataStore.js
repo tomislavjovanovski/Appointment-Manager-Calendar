@@ -237,7 +237,7 @@ export function createDataStore({
     await fs.unlink(mergeJournalFile);
   };
 
-  const validateAppointment = (input, patients, settings) => {
+  const validateAppointment = (input, patients, settings, notBefore, original) => {
     const patientId = String(input.patientId ?? '').trim();
     const title = String(input.title ?? '').trim();
     const startTime = String(input.startTime ?? '').trim();
@@ -264,6 +264,15 @@ export function createDataStore({
     }
     if (new Date(endTime).getTime() <= new Date(startTime).getTime()) {
       const error = new Error('Appointment end time must be after its start time.');
+      error.statusCode = 400;
+      throw error;
+    }
+    const unchangedSchedule = original &&
+      Date.parse(startTime) === Date.parse(original.startTime) &&
+      Date.parse(endTime) === Date.parse(original.endTime) &&
+      duration === Number(original.duration ?? 30);
+    if (!unchangedSchedule && Date.parse(startTime) < notBefore) {
+      const error = new Error('Appointments cannot be scheduled in the past.');
       error.statusCode = 400;
       throw error;
     }
@@ -617,9 +626,9 @@ export function createDataStore({
       return readAppointments();
     },
 
-    async createAppointment(input) {
+    async createAppointment(input, notBefore = -Infinity) {
       const [appointments, patients, settings] = await Promise.all([readAppointments(), readPatients(), readSettings()]);
-      const details = validateAppointment(input, patients, settings);
+      const details = validateAppointment(input, patients, settings, notBefore);
       const appointment = {
         id: randomUUID(),
         createdAt: input.createdAt ?? new Date().toISOString(),
@@ -632,7 +641,7 @@ export function createDataStore({
       return appointment;
     },
 
-    async updateAppointment(id, updates) {
+    async updateAppointment(id, updates, notBefore = -Infinity) {
       const [appointments, patients, settings] = await Promise.all([readAppointments(), readPatients(), readSettings()]);
       const index = appointments.findIndex((appointment) => appointment.id === id);
       if (index === -1) {
@@ -648,7 +657,7 @@ export function createDataStore({
         error.statusCode = 400;
         throw error;
       }
-      const details = validateAppointment({ ...appointments[index], ...updates }, patients, settings);
+      const details = validateAppointment({ ...appointments[index], ...updates }, patients, settings, notBefore, appointments[index]);
       appointments[index] = {
         ...appointments[index],
         ...updates,

@@ -368,14 +368,29 @@ export default function AppointmentDialog({
   };
 
   const getStarts = useCallback((day: Date) => availabilitySettings && !availabilityLoading && !availabilityError
-    ? getAvailableStarts(day, Number(durationValue ?? '30'), availabilitySettings, occupiedAppointments, appointment?.id)
+    ? getAvailableStarts(day, Number(durationValue ?? '30'), availabilitySettings, occupiedAppointments, appointment?.id, Date.now())
     : [], [availabilitySettings, availabilityLoading, availabilityError, durationValue, occupiedAppointments, appointment?.id]);
   const selectedStart = useMemo(() => new Date(startValue), [startValue]);
   const workingSlots = useMemo(() => availabilitySettings
     ? getWorkingTimeSlots(selectedStart, availabilitySettings) : [], [selectedStart, availabilitySettings]);
+  const [cutoff, setCutoff] = useState(Date.now);
+  useEffect(() => {
+    if (!open) return;
+    let timer: number | undefined;
+    const refreshCutoff = () => {
+      const now = Date.now();
+      setCutoff(now);
+      const next = workingSlots.find((slot) => slot.getTime() >= now);
+      if (next && next.getTime() - now < 2_147_483_647) {
+        timer = window.setTimeout(refreshCutoff, next.getTime() - now + 1);
+      }
+    };
+    refreshCutoff();
+    return () => window.clearTimeout(timer);
+  }, [open, workingSlots]);
   const availableDurations = useMemo(() => availabilitySettings && !availabilityLoading && !availabilityError
-    ? getAvailableStartDurations(selectedStart, Number(durationValue ?? '30'), availabilitySettings, occupiedAppointments, appointment?.id)
-    : new Map<number, number>(), [selectedStart, durationValue, availabilitySettings, occupiedAppointments, appointment?.id, availabilityLoading, availabilityError]);
+    ? getAvailableStartDurations(selectedStart, Number(durationValue ?? '30'), availabilitySettings, occupiedAppointments, appointment?.id, cutoff)
+    : new Map<number, number>(), [selectedStart, durationValue, availabilitySettings, occupiedAppointments, appointment?.id, availabilityLoading, availabilityError, cutoff]);
   const selectedStarts = useMemo(() => workingSlots.filter((start) =>
     availableDurations.get(start.getTime()) === Number(durationValue ?? '30')
   ), [workingSlots, availableDurations, durationValue]);
@@ -496,7 +511,7 @@ export default function AppointmentDialog({
     const start = new Date(defaultValues.start);
     const preferredDuration = getAppointmentTypeDuration(type, availabilitySettings);
     const fittingDuration = selectedDate
-      ? getAvailableStartDurations(start, preferredDuration, availabilitySettings, occupiedAppointments).get(start.getTime())
+      ? getAvailableStartDurations(start, preferredDuration, availabilitySettings, occupiedAppointments, undefined, Date.now()).get(start.getTime())
       : preferredDuration;
     if (fittingDuration === undefined) return;
     setValue('duration', String(fittingDuration) as AppointmentDuration, { shouldValidate: true });
@@ -594,8 +609,9 @@ export default function AppointmentDialog({
 
   const submit = async (data: FormData) => {
     setSubmissionError(null);
-    if (!startIsAvailable) {
-      setSubmissionError(t('appointment.unavailableStart'));
+    const expired = !unchangedSchedule && new Date(data.start).getTime() < Date.now();
+    if (expired || !startIsAvailable) {
+      setSubmissionError(t(expired ? 'appointment.pastStart' : 'appointment.unavailableStart'));
       setSubmissionErrorId('error-slot-conflict');
       return;
     }
@@ -937,7 +953,7 @@ export default function AppointmentDialog({
                         setValue('end', toDateTimeLocal(addMinutes(date, fittingDuration)), { shouldDirty: true, shouldValidate: true });
                       }}
                     />
-                    {!availabilityLoading && !availabilityError && !startIsAvailable && <p role="alert" className="text-sm text-destructive">{t('appointment.unavailableStart')}</p>}
+                    {!availabilityLoading && !availabilityError && !startIsAvailable && <p role="alert" className="text-sm text-destructive">{t(selectedStart.getTime() < cutoff ? 'appointment.pastStart' : 'appointment.unavailableStart')}</p>}
                 <div className="grid gap-3 sm:grid-cols-[minmax(210px,30fr)_minmax(145px,15fr)_minmax(0,65fr)]">
                     <div className="min-w-0 space-y-1.5">
                       <Label htmlFor="start" className="flex items-center gap-2">
@@ -955,7 +971,7 @@ export default function AppointmentDialog({
                         timeSteps={{ minutes: 15 }}
                         desktopModeMediaQuery="(min-width: 640px)"
                         disabled={availabilityLoading || availabilityError}
-                        shouldDisableDate={(date) => !availabilitySettings?.workingDays.includes(date.getDay())}
+                        shouldDisableDate={(date) => date.getTime() < new Date().setHours(0, 0, 0, 0) || !availabilitySettings?.workingDays.includes(date.getDay())}
                         shouldDisableTime={(date, view) => {
                           const available = getStarts(date);
                           return !available.some((start) => start.getHours() === date.getHours() &&
