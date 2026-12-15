@@ -96,6 +96,8 @@ Each size gets 3 paired journeys on push or 20 manually: a fresh browser context
 navigation in that context with the same initial records and browser cache (warm).
 Timing version 2 uses browser event timestamps (navigation start for initial load)
 through the frame after the result becomes visible, an approximation of paint.
+Only the calendar date is fixed. Playwright's clock would also replace the
+native Performance API needed for marks and request timings.
 Playwright actionability and locator polling are excluded. Patient search includes
 the intentional 500 ms debounce. Chromium Resource Timing splits the save at the
 mock POST response end, before the calendar displays the saved event. These are not

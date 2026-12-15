@@ -33,7 +33,6 @@ jobs:
         run: node --input-type=module -e "import { build } from 'vite'; await build({ publicDir:false })"
       - run: npx playwright test --config tests/benchmarks/playwright.config.ts --grep '\b${{ matrix.size }} synthetic appointments$'
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
           name: calendar-benchmarks-${{ matrix.commit }}-${{ matrix.size }}
           path: benchmark-results/${{ matrix.size }}.json

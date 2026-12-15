@@ -84,7 +84,15 @@ async function serve(size: number) {
 type Sample = { mode: string; operation: string; ms: number; requests: string[]; wallMs?: number };
 
 // Installed only in the synthetic benchmark, before the application starts.
-function installTiming() {
+function installTiming(fixedTime: number) {
+  // Playwright's clock also replaces Performance, hiding marks and resource timings.
+  window.Date = new Proxy(Date, {
+    apply: NativeDate => new NativeDate(fixedTime).toString(),
+    construct: (NativeDate, args, target) =>
+      Reflect.construct(NativeDate, args.length ? args : [fixedTime], target),
+    get: (NativeDate, key, receiver) =>
+      key === 'now' ? () => fixedTime : Reflect.get(NativeDate, key, receiver),
+  });
   performance.setResourceTimingBufferSize(1000);
   function observe(selector: string, start: number) {
     performance.mark('interaction-start', { startTime: start });
@@ -109,8 +117,7 @@ function installTiming() {
 }
 
 async function journey(page: Page, size: number, samples: Sample[], reset: () => void) {
-  await page.clock.setFixedTime(new Date(now));
-  await page.addInitScript(installTiming);
+  await page.addInitScript(installTiming, Date.parse(now));
   const id = (name: string) => page.getByTestId(name);
   const event = (key: string) => page.locator(`[data-testid="appointment-block"][data-appointment-id="${key}"]`);
   const cancel = async () => {
