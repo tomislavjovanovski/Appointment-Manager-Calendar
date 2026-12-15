@@ -437,8 +437,11 @@ for (const mobile of [false, true]) {
     await expect(page.getByText('No matching time found in the next 60 days, including today.')).toBeVisible();
     await page.getByTestId('find-available-duration-60').click();
     await expect(results).toHaveCount(1);
-    await expect(results.first()).toContainText('24 Dec 2026');
-    await expect(results.first()).toContainText('08:00');
+    const finalDay = page.getByTestId('find-available-results').getByRole('group', { name: /24 Dec 2026/ });
+    await expect(finalDay.locator('legend')).toBeVisible();
+    const finalSlot = finalDay.getByTestId('find-available-result');
+    await expect(finalSlot).toContainText('08:00 – 09:00');
+    await expect(finalSlot).toHaveAttribute('data-start', new Date('2026-12-24T08:00:00').toISOString());
   });
 }
 
