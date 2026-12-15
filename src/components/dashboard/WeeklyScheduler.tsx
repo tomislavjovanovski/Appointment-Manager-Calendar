@@ -322,7 +322,7 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 gap-1.5 rounded-lg border border-border/60 px-2.5 text-xs font-medium text-foreground hover:bg-muted hover:text-foreground"
+                className="h-8 gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 text-xs font-medium text-primary hover:bg-primary/15 hover:text-primary"
                 onClick={() => setViewDate(new Date())}
                 title={t('dashboard.goToThisWeek')}
               >
@@ -433,6 +433,8 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                   apt?.patientId ||
                   'Unknown';
                 const displayTitle = patientName;
+                const status = apt?.status ?? 'scheduled';
+                const statusLabel = t(`appointment.status.${status === 'no-show' ? 'noShow' : status}`);
                 const patientPhone = patient?.phone?.trim() || (schedulerEvent?.patientsLoaded === false ? t('dashboard.phoneUnavailable') : '');
                 const renderedHeight = blockHeight * SCHEDULER_ZOOM;
                 const cardLayout = renderedHeight >= 60 ? 'tall' : renderedHeight >= 40 ? 'medium' : 'compact';
@@ -445,23 +447,23 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                 return (
                   <div
                     data-testid="appointment-block"
-                    data-status={apt?.status ?? 'scheduled'}
+                    data-status={status}
                     data-source="local"
                     data-appointment-id={apt?.id}
                     data-current={isCurrent ? 'true' : 'false'}
                     data-card-layout={cardLayout}
                     className={cn(
-                      'relative h-full w-full overflow-hidden rounded-lg border border-foreground/10 text-left text-foreground [container-type:inline-size] transition-[box-shadow,border-color] duration-150 hover:border-foreground/30 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:ring-inset focus-visible:ring-primary',
+                      'visit-card relative h-full w-full overflow-hidden rounded-lg border text-left text-foreground [container-type:inline-size] transition-[box-shadow,border-color] duration-150 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/70 focus:ring-inset focus-visible:ring-primary',
                       isDragging ? 'pointer-events-none opacity-60 ring-1 ring-primary/30' : 'cursor-pointer'
                     )}
                     style={{
                       backgroundColor: appointmentBackgroundColor(bgColor, isCurrent),
                       height: blockHeight,
                     }}
-                    title={[displayTitle, typeLabel, timeLabel, patientPhone, t('dashboard.dragAppointment')].filter(Boolean).join('\n')}
+                    title={[displayTitle, typeLabel, timeLabel, statusLabel, patientPhone, t('dashboard.dragAppointment')].filter(Boolean).join('\n')}
                     role="button"
                     tabIndex={0}
-                    aria-label={[displayTitle, typeLabel, timeLabel].filter(Boolean).join(', ')}
+                    aria-label={[displayTitle, typeLabel, timeLabel, statusLabel].filter(Boolean).join(', ')}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
@@ -504,7 +506,7 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                     )}
                     {!isCurrent && schedulerEvent.documentationReminder && (
                       <span data-testid="previous-documentation-reminder"
-                        className="pointer-events-none absolute right-1 top-1 z-10 text-amber-700"
+                        className="pointer-events-none absolute right-1 top-1 z-10 text-attention"
                         role="img" aria-label={t('documentation.missing')}>
                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
@@ -524,7 +526,7 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                         <div className="flex min-w-0 shrink-0 items-baseline gap-1 text-[15px] leading-[18px] text-muted-foreground">
                           {typeLabel && <span className="min-w-0 truncate">{typeLabel}</span>}
                           {cardLayout === 'tall' && (
-                            <span className="appointment-card-time shrink-0 text-[14.5px] tabular-nums">
+                            <span className="appointment-card-time shrink-0 text-[14.5px] tabular-nums text-foreground/85">
                               {typeLabel && <span aria-hidden="true">· </span>}{timeLabel}
                             </span>
                           )}
@@ -546,7 +548,9 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                     dateTime={format(day, 'yyyy-MM-dd')}
                     data-calendar-working-day={isWorkingDay(day) ? 'true' : 'false'}
                     aria-current={isSameDay(day, new Date()) ? 'date' : undefined}
-                    className={cn('flex h-full w-full items-center justify-center gap-2 whitespace-nowrap px-1 text-[17px] leading-none', isSameDay(day, new Date()) && 'bg-primary/5 text-primary')}
+                    className={cn('flex h-full w-full items-center justify-center gap-2 whitespace-nowrap px-1 text-[17px] leading-none',
+                      isSameDay(day, new Date()) ? 'bg-primary text-primary-foreground' :
+                        isWorkingDay(day) ? 'bg-primary/10 text-heading' : 'bg-muted text-muted-foreground')}
                   >
                     <span className="font-semibold tabular-nums">{format(day, 'dd')}</span>
                     <span className="text-[16px]">{format(day, 'EEE', { locale: dateFnsLocale })}</span>

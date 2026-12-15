@@ -30,29 +30,32 @@ All colors MUST be HSL.
 
     --secondary: 166 76% 97%;
     --secondary-foreground: 175 77% 26%;
+    --success: 175 80% 23%;
+    --attention: 32 92% 32%;
+    --supplementary: 258 55% 45%;
 
     --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 38%;
+    --muted-foreground: 215 17% 35%;
 
-    --accent: 142 76% 36%;
+    --accent: 142 76% 28%;
     --accent-foreground: 0 0% 100%;
-    --accent-hover: 142 76% 31%;
+    --accent-hover: 142 76% 25%;
 
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 74% 42%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 214 24% 82%;
-    --input: 214 24% 78%;
+    --border: 214 24% 80%;
+    --input: 214 15% 57%;
     --calendar-grid: 214 20% 65%;
-    --calendar-grid-hour: 214 28% 84%;
-    --calendar-grid-half: 216 38% 93%;
-    --calendar-grid-day: 214 28% 87%;
+    --calendar-grid-hour: 214 28% 81%;
+    --calendar-grid-half: 216 38% 92%;
+    --calendar-grid-day: 214 28% 85%;
     --calendar-grid-outer: 214 32% 83%;
     --calendar-time-background: 210 40% 98%;
-    --calendar-today-background: 224 100% 97%;
+    --calendar-today-background: 224 100% 94%;
     --ring: 224 76% 48%;
 
     --medical-blue: 212 100% 47%;
@@ -90,7 +93,7 @@ All colors MUST be HSL.
 
     --sidebar-accent-foreground: 240 5.9% 10%;
 
-    --sidebar-border: 214 24% 82%;
+    --sidebar-border: var(--border);
 
     --sidebar-ring: 217.2 91.2% 59.8%;
   }
@@ -114,25 +117,28 @@ All colors MUST be HSL.
 
     --secondary: 217.2 32.6% 17.5%;
     --secondary-foreground: 210 40% 98%;
+    --success: 172 64% 66%;
+    --attention: 42 96% 69%;
+    --supplementary: 259 94% 81%;
 
     --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted-foreground: 215 20% 72%;
 
     --accent: 217.2 32.6% 17.5%;
     --accent-foreground: 210 40% 98%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 90% 76%;
+    --destructive-foreground: 222.2 84% 4.9%;
 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
+    --border: 217 24% 26%;
+    --input: 215 18% 50%;
     --calendar-grid: 215 20% 45%;
     --calendar-grid-hour: 215 20% 38%;
     --calendar-grid-half: 215 20% 24%;
     --calendar-grid-day: 215 20% 30%;
     --calendar-grid-outer: 215 20% 38%;
     --calendar-time-background: 217.2 32.6% 12%;
-    --calendar-today-background: 224 35% 15%;
+    --calendar-today-background: 224 45% 19%;
     --ring: 212.7 26.8% 83.9%;
     --sidebar-background: 215 30% 12%;
     --sidebar-foreground: 240 4.8% 95.9%;
@@ -140,7 +146,7 @@ All colors MUST be HSL.
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 215 28% 18%;
     --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-border: var(--border);
     --sidebar-ring: 217.2 91.2% 59.8%;
   }
 }
@@ -158,12 +164,42 @@ All colors MUST be HSL.
 }
 
 @layer components {
+  .visit-card {
+    --visit-status: var(--primary);
+    border-color: hsl(var(--visit-status) / 0.32);
+  }
+
+  .visit-card[data-status="completed"] {
+    --visit-status: var(--success);
+  }
+
+  .visit-card[data-status="no-show"] {
+    --visit-status: var(--attention);
+  }
+
+  .visit-card[data-status="cancelled"] {
+    --visit-status: var(--destructive);
+  }
+
+  .visit-card:not([data-status="scheduled"]) {
+    background-image: linear-gradient(hsl(var(--visit-status) / 0.09), hsl(var(--visit-status) / 0.09));
+    border-inline-end-color: hsl(var(--visit-status));
+  }
+
+  .visit-card:is(:hover, :focus-visible, :active) {
+    border-color: hsl(var(--visit-status) / 0.85);
+  }
+
   .field-feedback {
     @apply transition-[border-color,box-shadow] duration-150;
   }
 
-  .field-feedback:where(:not(:disabled):not(:focus):hover) {
-    border-color: hsl(var(--primary) / 0.55);
+  .field-feedback:where(:not(:disabled):not(:focus)):hover {
+    border-color: hsl(var(--primary) / 0.8);
+  }
+
+  .field-feedback:disabled {
+    @apply bg-muted opacity-75;
   }
 
   .field-feedback[aria-invalid="true"] {
@@ -339,8 +375,13 @@ All colors MUST be HSL.
       background-color: hsl(var(--calendar-today-background)) !important;
     }
 
+    .weekly-scheduler time[aria-current="date"] {
+      font-weight: 600;
+    }
+
     .weekly-scheduler .rs__time .MuiTypography-root {
       color: hsl(var(--muted-foreground));
+      font-variant-numeric: tabular-nums;
       font-size: 15px;
     }
   }

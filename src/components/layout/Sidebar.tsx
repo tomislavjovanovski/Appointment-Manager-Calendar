@@ -152,10 +152,11 @@ export function Sidebar({ activeTab, onTabChange, stats = [], className, brandNa
               {stats.map((stat, index) => {
                 const StatIcon = [Calendar, CalendarRange, CalendarDays, BarChart3][index % 4];
                 return (
-                  <div key={stat.label} className={cn('min-w-0 rounded-xl border border-sidebar-border/80 bg-primary/5 px-3 py-2.5', compact && 'rounded-lg border-primary/10 px-1.5 py-3 text-center')}>
-                    {compact && <StatIcon className="mx-auto mb-1.5 h-3.5 w-3.5 text-primary/80" aria-hidden="true" />}
+                  <div key={stat.label} className={cn('min-w-0 rounded-xl border px-3 py-2.5', compact && 'rounded-lg px-1.5 py-3 text-center',
+                    ['border-primary/20 bg-primary/10 text-primary', 'border-success/20 bg-success/5 text-success', 'border-supplementary/20 bg-supplementary/5 text-supplementary', 'border-sidebar-border/80 bg-muted text-heading'][index] ?? 'border-sidebar-border text-heading')}>
+                    {compact && <StatIcon className="mx-auto mb-1.5 h-3.5 w-3.5" aria-hidden="true" />}
                     <dt className={cn('min-h-8 text-[11px] font-medium leading-4 text-sidebar-foreground', compact && 'min-h-0')}>{stat.label}</dt>
-                    <dd className={cn('mt-1 text-2xl font-semibold leading-none tabular-nums text-primary', compact && 'mt-2')}>
+                    <dd className={cn('mt-1 text-2xl font-semibold leading-none tabular-nums', compact && 'mt-2')}>
                       {overviewLoading || overviewError ? '--' : stat.value}
                     </dd>
                   </div>

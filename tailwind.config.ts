@@ -21,6 +21,9 @@ export default {
 		extend: {
 			colors: {
 				brand: 'hsl(var(--brand))',
+				success: 'hsl(var(--success))',
+				attention: 'hsl(var(--attention))',
+				supplementary: 'hsl(var(--supplementary))',
 				heading: 'hsl(var(--heading))',
 				workspace: 'hsl(var(--workspace-background))',
 				border: 'hsl(var(--border))',

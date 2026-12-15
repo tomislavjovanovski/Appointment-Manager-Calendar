@@ -16,7 +16,7 @@ export function FindNextAvailableButton({ onClick }: Readonly<{
 }>) {
   const { t } = useI18n();
   return (
-    <Button type="button" variant="outline" size="sm" data-testid="find-available-btn" className="gap-1.5 md:h-8 md:text-xs" onClick={(event) => onClick(event.currentTarget)}>
+    <Button type="button" variant="outline" size="sm" data-testid="find-available-btn" className="gap-1.5 border-success/60 bg-success/5 text-success hover:border-success hover:bg-success/10 hover:text-success active:bg-success/15 md:h-8 md:text-xs" onClick={(event) => onClick(event.currentTarget)}>
       <Search className="h-4 w-4" />{t('availability.find')}
     </Button>
   );

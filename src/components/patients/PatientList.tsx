@@ -121,7 +121,7 @@ export function PatientList({ onPatientClick, onCreatePatient, onPatientDeleted,
         </Card>
         <Card className="border-border/80 shadow-soft">
           <CardContent className="flex items-center gap-4 p-3 md:p-5">
-            <div className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-2xl md:flex bg-emerald-500/10 text-emerald-600">
+            <div className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-2xl md:flex bg-success/10 text-success">
               <Activity className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -132,7 +132,7 @@ export function PatientList({ onPatientClick, onCreatePatient, onPatientDeleted,
         </Card>
         <Card className="border-border/80 shadow-soft">
           <CardContent className="flex items-center gap-4 p-3 md:p-5">
-            <div className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-2xl md:flex bg-amber-500/10 text-amber-600">
+            <div className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-2xl md:flex bg-supplementary/10 text-supplementary">
               <Calendar className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -162,7 +162,7 @@ export function PatientList({ onPatientClick, onCreatePatient, onPatientDeleted,
                   maxLength={200}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-10 border-border/80 bg-background/80 pl-10 text-base shadow-sm md:h-10 md:text-sm transition-colors focus-visible:ring-primary/25"
+                  className="h-10 bg-background pl-10 text-base shadow-sm md:h-10 md:text-sm"
                 />
               </div>
               <Badge variant="outline" className="h-10 shrink-0 rounded-xl px-2.5 text-xs font-medium md:h-10 md:px-3 md:text-xs">
@@ -349,7 +349,7 @@ export function PatientList({ onPatientClick, onCreatePatient, onPatientDeleted,
                         <TableCell>
                           {lastAppointment ? (
                             <div className="space-y-1">
-                              <div className="text-sm font-medium text-foreground">
+                              <div className="text-sm font-semibold text-heading">
                                 {format(new Date(lastAppointment), 'MMM d, yyyy', { locale: dateFnsLocale })}
                               </div>
                               <div className="text-xs text-muted-foreground">

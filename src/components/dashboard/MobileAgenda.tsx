@@ -508,13 +508,15 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
             <button
               key={appointment.id}
               data-testid="mobile-appointment"
+              data-status={appointment.status ?? 'scheduled'}
               data-appointment-id={appointment.id}
               data-current={isCurrent ? 'true' : 'false'}
               type="button"
               onClick={() => onAppointmentClick(appointment)}
-              className="relative flex w-full items-stretch overflow-hidden rounded-2xl border border-border/70 text-left text-foreground shadow-soft transition-colors active:border-primary/60"
+              className="visit-card relative flex w-full items-stretch overflow-hidden rounded-2xl border text-left text-foreground shadow-soft transition-colors"
               style={{ backgroundColor: appointmentBackgroundColor(definition.color, isCurrent) }}
             >
+              <span className="sr-only">{t(`appointment.status.${appointment.status === 'no-show' ? 'noShow' : appointment.status ?? 'scheduled'}`)}</span>
               {isCurrent && (
                 <span className="pointer-events-none absolute right-2.5 top-2.5" role="img" aria-label={t('dashboard.currentAppointment')}>
                   <Clock3 className="h-4 w-4 motion-safe:animate-pulse" aria-hidden="true" />
@@ -522,7 +524,7 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
               )}
               {!isCurrent && documentationReminderIds?.has(appointment.id) && (
                 <span data-testid="previous-documentation-reminder"
-                  className="pointer-events-none absolute right-2.5 top-2.5 text-amber-700"
+                  className="pointer-events-none absolute right-2.5 top-2.5 text-attention"
                   role="img" aria-label={t('documentation.missing')}>
                   <Pencil className="h-4 w-4" aria-hidden="true" />
                 </span>

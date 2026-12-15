@@ -337,6 +337,7 @@ export default function AppointmentDialog({
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [submissionErrorId, setSubmissionErrorId] = useState<string | null>(null);
   const pickerContainerRef = useRef<HTMLDivElement>(null);
+  const firstNameRef = useRef<HTMLInputElement>(null);
   const [openTimePicker, setOpenTimePicker] = useState<"start" | null>(null);
   const [availabilitySettings, setAvailabilitySettings] = useState<AppointmentSettings | null>(() => settingsStorage.getCached());
   const [occupiedAppointments, setOccupiedAppointments] = useState<Appointment[]>([]);
@@ -654,10 +655,13 @@ export default function AppointmentDialog({
         ref={pickerContainerRef}
         className="border-border/70 p-0 shadow-2xl sm:max-w-[800px] md:shadow-medium"
         onOpenAutoFocus={(event) => {
-          // Auto-focusing the title on mobile opens the keyboard and iOS password AutoFill.
+          // Keep the keyboard closed on touch devices until the user taps a field.
           if (isMobilePicker || window.matchMedia('(pointer: coarse)').matches) {
             event.preventDefault();
             (event.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
+          } else if (effectiveMode === "create" && firstNameRef.current && !firstNameRef.current.disabled) {
+            event.preventDefault();
+            firstNameRef.current.focus();
           }
         }}
         onInteractOutside={(event) => {
@@ -820,7 +824,11 @@ export default function AppointmentDialog({
                     ) : (
                       <div data-testid="new-patient-panel" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                         <Input
+                          ref={firstNameRef}
                           id="patient-first-name"
+                          className={effectiveMode === "create"
+                            ? "placeholder-shown:border-primary/60 placeholder-shown:bg-primary/[0.08] placeholder-shown:placeholder:text-primary focus:placeholder-shown:border-primary"
+                            : undefined}
                           data-testid="patient-first-name"
                           aria-label={t('appointment.firstName')}
                           aria-describedby="patient-search-hint"
@@ -1036,7 +1044,7 @@ export default function AppointmentDialog({
               </PickerAvailabilityContext.Provider>
 
               {submissionError && submissionErrorId === 'error-slot-conflict' && (
-                <div data-testid="error-slot-conflict" role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive-foreground">
+                <div data-testid="error-slot-conflict" role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">
                   {submissionError}
                 </div>
               )}

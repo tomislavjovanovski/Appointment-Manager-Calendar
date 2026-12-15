@@ -271,7 +271,7 @@ export function TabbedSettingsPanel({ onSettingsSaved, onPatientsMerged }: Reado
               key={value}
               value={value}
               data-testid={`settings-tab-${value}`}
-              className="flex h-10 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-xs data-[state=active]:shadow-sm sm:text-sm"
+              className="flex h-10 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-xs data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-sm sm:text-sm"
               title={label}
             >
               <Icon className="h-4 w-4 shrink-0" />

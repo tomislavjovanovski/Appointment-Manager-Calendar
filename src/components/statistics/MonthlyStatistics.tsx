@@ -33,8 +33,8 @@ function Change({ current, previous, format, previousLabel, testId, suffix }: Re
   const trend = value > 0 ? 'up' : value < 0 ? 'down' : 'same';
   const Icon = trend === 'up' ? ArrowUpRight : trend === 'down' ? ArrowDownRight : Minus;
   const tone = {
-    up: 'text-emerald-600 dark:text-emerald-400',
-    down: 'text-rose-600 dark:text-rose-400',
+    up: 'text-success',
+    down: 'text-rose-700 dark:text-rose-400',
     same: 'text-muted-foreground',
   }[trend];
   const trendText = { up: t('statistics.trendUp'), down: t('statistics.trendDown'), same: t('statistics.trendSame') }[trend];
@@ -185,7 +185,9 @@ export function MonthlyStatistics({ refreshTrigger = 0 }: Readonly<MonthlyStatis
                 <CardContent className="flex h-full flex-col gap-2 p-3.5 md:p-5">
                   <div className="flex items-start justify-between gap-2">
                     <span className="min-w-0 text-xs font-medium leading-tight text-muted-foreground md:text-sm">{item.label}</span>
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground md:h-8 md:w-8">
+                    <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg md:h-8 md:w-8',
+                      item.id === 'patients' ? 'bg-success/10 text-success' :
+                      item.id === 'hours-worked' ? 'bg-supplementary/10 text-supplementary' : 'bg-primary/10 text-primary')}>
                       <Icon className="h-4 w-4" />
                     </span>
                   </div>
@@ -219,7 +221,7 @@ export function MonthlyStatistics({ refreshTrigger = 0 }: Readonly<MonthlyStatis
                   ) : (
                     <>
                       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                        <span className="text-3xl font-semibold leading-none tracking-tight text-emerald-600 tabular-nums dark:text-emerald-400" data-testid="utilization-percent">
+                        <span className="text-3xl font-semibold leading-none tracking-tight text-success tabular-nums" data-testid="utilization-percent">
                           {formatPercent(current.utilizationPercent)}
                         </span>
                         <span className="text-sm font-medium text-muted-foreground tabular-nums" data-testid="utilization-hours">
@@ -239,7 +241,7 @@ export function MonthlyStatistics({ refreshTrigger = 0 }: Readonly<MonthlyStatis
                         className="h-2.5 overflow-hidden rounded-full bg-muted"
                       >
                         <div
-                          className="h-full rounded-full bg-emerald-500 transition-[width]"
+                          className="h-full rounded-full bg-success transition-[width]"
                           style={{ width: `${Math.min(100, Math.max(0, current.utilizationPercent))}%` }}
                         />
                       </div>
@@ -278,7 +280,7 @@ export function MonthlyStatistics({ refreshTrigger = 0 }: Readonly<MonthlyStatis
                           aria-valuetext={formatPercent(item.share)}
                           className="h-1 overflow-hidden rounded-full bg-muted"
                         >
-                          <div className="h-full rounded-full bg-primary/70" style={{ width: `${item.share}%` }} />
+                          <div className={cn('h-full rounded-full', item.id === 'returning' ? 'bg-supplementary/80' : 'bg-primary/80')} style={{ width: `${item.share}%` }} />
                         </div>
                       </div>
                     </CardContent>
@@ -286,7 +288,7 @@ export function MonthlyStatistics({ refreshTrigger = 0 }: Readonly<MonthlyStatis
                 ))}
                 <div className="flex items-center justify-between gap-4 rounded-xl border border-border/70 bg-card px-4 py-3 sm:col-span-2 xl:col-span-1 xl:flex-col xl:items-start xl:justify-center xl:border-y-0 xl:border-r-0 xl:border-l xl:rounded-none xl:bg-transparent xl:py-2">
                   <span className="text-xs font-medium text-muted-foreground">{t('statistics.returningRate')}</span>
-                  <span className="text-2xl font-semibold leading-none tracking-tight text-emerald-600 tabular-nums dark:text-emerald-400" data-testid="patients-returning-rate">
+                  <span className="text-2xl font-semibold leading-none tracking-tight text-supplementary tabular-nums" data-testid="patients-returning-rate">
                     {formatPercent(returningShare)}
                   </span>
                 </div>

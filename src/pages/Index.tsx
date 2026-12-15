@@ -488,7 +488,7 @@ const Index = () => {
   };
 
   const renderNavigationTabs = () => (
-    <TabsList aria-label={t('sidebar.menu')} className="hidden h-8 justify-start gap-0.5 rounded-lg border border-border/60 bg-background/80 p-0.5 shadow-sm md:inline-flex">
+    <TabsList aria-label={t('sidebar.menu')} className="hidden h-8 justify-start gap-0.5 rounded-lg border border-primary/20 bg-primary/5 p-0.5 text-heading shadow-sm md:inline-flex">
       {APP_NAVIGATION.map((item) => {
         const Icon = item.icon;
         return (
@@ -496,7 +496,7 @@ const Index = () => {
             key={item.id}
             value={item.id}
             data-testid={item.testId}
-            className="h-full gap-1.5 rounded-md px-2.5 py-0 text-xs hover:bg-muted hover:text-foreground data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none"
+            className="h-full gap-1.5 rounded-md px-2.5 py-0 text-xs data-[state=inactive]:hover:bg-primary/10 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground md:data-[state=active]:text-primary-foreground"
           >
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
             {t(item.nameKey)}

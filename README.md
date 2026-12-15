@@ -17,6 +17,7 @@ It is a tool for dental teams, not a patient-facing dentist directory or a clini
 - [Statistics](#statistics)
 - [Development and Testing](#development-and-testing)
 - [Architecture and Deployment](#architecture-and-deployment)
+  - [Production build and upload guide](#deployment)
 - [Brand and Assets](#brand-and-assets)
 - [Current Limitations](#current-limitations)
 - [Changelog](#changelog)
@@ -42,11 +43,14 @@ It is a tool for dental teams, not a patient-facing dentist directory or a clini
 - Edit, delete, and drag appointments to reschedule on desktop.
 - On desktop, the same header keeps navigation, Find next available and New appointment accessible across Calendar, Patients, Statistics and Settings. Add patient stays on the Patients page.
 - Shared dialogs and menus fade without moving the content. The system reduced-motion preference disables these fades and control transitions.
+- The active desktop tab and today's date use solid blue. The weekly grid highlights today's column and distinguishes working days from closed days without changing slot sizes.
+- Calendar cards keep the appointment type's stripe and tint. The border reflects status: blue for scheduled, teal for completed, amber for no-show and red for cancelled.
 - Use color-coded categories for consultations, follow-ups, procedures, cleaning/prevention, prosthetics/orthodontics, and urgent interventions.
 - Configure appointment durations: 30, 45, 60, 90, and 120 minutes.
 - Configure calendar intervals: 15, 30, or 60 minutes.
 - At 768–1279px, the weekly calendar uses compact 40px rows and non-working-day columns half as wide as working days. Larger desktop screens retain 44px rows and equal columns; mobile retains its agenda.
 - Set category names, colors, default durations, and a default category.
+- New bookings highlight the empty first-name field and focus it on desktop. On touch devices, tap to open the keyboard.
 - Search existing patients when booking. Unique matches are reused without overwriting patient details; ambiguous matches require selection.
 - Availability guidance considers working days, working hours, existing appointments, and one-off unavailable slots.
 - Find up to the first 10 available appointment times for a selected duration within 60 calendar days, including today. Suggested times are not reserved; availability is checked again when booking.
@@ -248,6 +252,7 @@ Calculations are implemented in [`src/lib/statistics.ts`](src/lib/statistics.ts)
 |---|---|
 | `npm run dev` | Start frontend and backend together. |
 | `npm run build` | Build the production frontend into `dist/`. |
+| `npm run build:server` | Bundle the Node.js API, authentication code, and administrator CLI into `dist-server/`. |
 | `npm run preview` | Serve the built frontend only; does not start the API. |
 | `npm run lint` | Run ESLint. |
 | `npx tsc --noEmit -p tsconfig.app.json` | Check frontend TypeScript. |
@@ -294,11 +299,42 @@ The current deployment model supports **one clinic with one or more administrato
 
 ### Deployment
 
-Production deployment uses Node.js and Passenger.
+Run builds **locally from the repository root** with dependencies installed. Building creates files on your computer; it does not upload them. Upload the **contents** of each output folder, not the folder itself.
 
-See [`docs/Operations.md`](docs/Operations.md) for data layout, environment variables, Passenger deployment, administrator management, backups, rollback, and isolated synthetic datasets.
+| What changed? | Build locally | Upload to cPanel | Restart Node.js? |
+|---|---|---|---|
+| Frontend only: screens, styles, translations, images | `npm run build` | Contents of `dist/` → `mojaordinacija.mk` document root | No |
+| Backend only: API, authentication, storage logic | `npm run build:server` | Three files from `dist-server/` → `devforge-api/` | Yes |
+| Both, shared code, or an API contract | `npm run build && npm run build:server` | Deploy the backend first, then the frontend from the same revision | Once, after the backend upload |
 
-**Important:** Application data must not be exposed through the public web root. Production builds remove `public/data` from `dist/`, but this does not automatically migrate or protect the source data directory.
+**Before uploading:** Back up the deployed code, clinic JSON files and private authentication data to a private location. Preserve the existing application paths and environment settings. Do not empty the destination directories or use a sync option that deletes unrelated files.
+
+#### Backend — Node.js and Passenger
+
+In cPanel, confirm the Node.js application root is `devforge-api/` and the startup file is `index.js`. Overwrite **only** these files:
+
+| Local build output | Hosting destination | Purpose |
+|---|---|---|
+| `dist-server/index.js` | `devforge-api/index.js` | Complete API, including authentication, JSON storage logic and dependencies |
+| `dist-server/manage-users.js` | `devforge-api/manage-users.js` | Administrator management command |
+| `dist-server/package.json` | `devforge-api/package.json` | Node.js module and startup settings |
+
+The [backend build script](scripts/build-server.mjs) bundles the source in [server/](server/), including [server/auth/](server/auth/). **Authentication code is not account data.** The bundle does not contain production users, sessions, patients, appointments or settings.
+
+- Do not upload `server/`, the repository's `package.json`, lockfiles or `node_modules/`. No host-side `npm install` is needed for this bundle.
+- Leave existing `auth/`, `public/`, `tmp/`, `node_modules/` and older source files on the host untouched. Never replace production `../public/data/` or `../private/auth/` (or the configured `AUTH_DATA_DIR`) with local files. These default paths are relative to the backend application root.
+- In **cPanel → Setup Node.js App**, restart the application. Alternatively, run `touch tmp/restart.txt` from the backend application root. Check that [API health](https://mojaordinacija.mk/api/health) returns `{"ok":true}`.
+
+#### Frontend — browser files
+
+1. In **cPanel → Domains**, check the document root for `mojaordinacija.mk`. Use `public_html/` only if it is the listed root. Do not upload frontend files into `devforge-api/public/`.
+2. Confirm `dist/data/` is absent. **Stop if it exists.** Never upload the source `public/` folder or expose clinic data through the web root.
+3. Upload `dist/assets/` first, then the remaining images, icons, manifest and other static files. Include the hidden `.htaccess` SPA routing rules, preserving any existing hosting-specific directives.
+4. Upload `dist/index.html` **last**, directly into the document root, so the new page references assets already on the host. No Passenger restart is needed for frontend-only updates.
+
+After deployment, open [mojaordinacija.mk](https://mojaordinacija.mk), sign in and confirm the calendar and existing patient records load. If records are unexpectedly missing, stop before creating new data and check the configured paths and backups.
+
+See [Operations](docs/Operations.md) for first-time setup, private storage, environment variables, backups and rollback.
 
 ---
 
