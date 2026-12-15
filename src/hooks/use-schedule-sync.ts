@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import {
   getScheduleRevision, readUpdatedAppointments, readUpdatedSettings, type ScheduleRevision,
 } from '@/lib/storage';
@@ -14,23 +14,39 @@ export interface ScheduleSyncOptions extends ScheduleReceiver {
   onError?: (error: unknown) => void;
 }
 
-const receivers = new Set<ScheduleReceiver>();
+const receivers = new Set<ScheduleReceiver & { onSaved: (record: Appointment) => void }>();
 const interval = 60_000;
+
+export function mergeAppointment(records: Appointment[], saved: Appointment) {
+  const index = records.findIndex(record => record.id === saved.id);
+  if (index < 0) return [...records, saved];
+  const next = records.slice();
+  next[index] = saved;
+  return next;
+}
+
+export function publishSavedAppointment(saved: Appointment) {
+  receivers.forEach(receiver => receiver.onSaved(saved));
+}
 
 // The grid and agenda also load independently on mount/manual refresh. A slower
 // initial response must not overwrite a newer publication for either resource.
 export function useScheduleUpdates(
-  setAppointments: ScheduleReceiver['onAppointments'],
+  setAppointments: Dispatch<SetStateAction<Appointment[]>>,
   setSettings: ScheduleReceiver['onSettings'],
 ) {
   const versions = useRef({ appointments: 0, settings: 0 });
   useEffect(() => {
-    const receiver: ScheduleReceiver = {
-      onAppointments(data) {
+    const receiver = {
+      onSaved(saved: Appointment) {
+        versions.current.appointments++;
+        setAppointments(records => mergeAppointment(records, saved));
+      },
+      onAppointments(data: Appointment[]) {
         versions.current.appointments++;
         setAppointments(data);
       },
-      onSettings(data) {
+      onSettings(data: AppointmentSettings) {
         versions.current.settings++;
         setSettings(data);
       },

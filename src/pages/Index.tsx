@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { lazy, memo, Suspense, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { APP_NAVIGATION, Sidebar } from '@/components/layout/Sidebar';
 import { FindNextAvailable } from '@/components/dashboard/FindNextAvailable';
 import { ChunkErrorBoundary } from '@/components/layout/ChunkErrorBoundary';
@@ -19,12 +19,12 @@ import brand from '@/config/brand.json';
 import type { AppointmentDuration } from '@/lib/appointmentTypes';
 import { getAvailableStarts } from '@/lib/appointmentAvailability';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { useScheduleSync } from '@/hooks/use-schedule-sync';
+import { mergeAppointment, publishSavedAppointment, useScheduleSync } from '@/hooks/use-schedule-sync';
 
 const loadWeeklyScheduler = () => import('@/components/dashboard/WeeklyScheduler');
 const loadMobileAgenda = () => import('@/components/dashboard/MobileAgenda');
-const WeeklyScheduler = lazy(() => loadWeeklyScheduler().then((module) => ({ default: module.WeeklyScheduler })));
-const MobileAgenda = lazy(() => loadMobileAgenda().then((module) => ({ default: module.MobileAgenda })));
+const WeeklyScheduler = memo(lazy(() => loadWeeklyScheduler().then((module) => ({ default: module.WeeklyScheduler }))));
+const MobileAgenda = memo(lazy(() => loadMobileAgenda().then((module) => ({ default: module.MobileAgenda }))));
 const loadAppointmentDialog = () => import('@/components/appointments/AppointmentDialog');
 const PatientList = lazy(() => import('@/components/patients/PatientList').then((module) => ({ default: module.PatientList })));
 const MonthlyStatistics = lazy(() => import('@/components/statistics/MonthlyStatistics').then((module) => ({ default: module.MonthlyStatistics })));
@@ -117,7 +117,7 @@ const Index = () => {
     toast({ title: t('common.error'), description: t('appointment.loadFailed'), variant: 'destructive' });
   }, [t, toast]);
 
-  const handleCreateAppointment = (date?: Date) => {
+  const handleCreateAppointment = useCallback((date?: Date) => {
     if (date && date.getTime() < Date.now()) {
       toast({ title: t('appointment.pastStart'), variant: 'destructive' });
       return;
@@ -126,7 +126,7 @@ const Index = () => {
     setSelectedDuration(undefined);
     setSelectedDate(date);
     setAppointmentDialogOpen(true);
-  };
+  }, [t, toast]);
 
   const handleFindAppointment = (date: Date, duration: AppointmentDuration) => {
     setFindAvailableOpen(false);
@@ -136,18 +136,18 @@ const Index = () => {
     setAppointmentDialogOpen(true);
   };
 
-  const handleOpenFinder = (trigger: HTMLButtonElement) => {
+  const handleOpenFinder = useCallback((trigger: HTMLButtonElement) => {
     setFollowUp(undefined);
     findTriggerRef.current = trigger;
     setFindSession((session) => session + 1);
     setFindAvailableOpen(true);
-  };
+  }, []);
 
-  const handleAppointmentClick = (appointment: Appointment) => {
+  const handleAppointmentClick = useCallback((appointment: Appointment) => {
     setSelectedAppointment(appointment);
     setSelectedDate(undefined);
     setAppointmentDialogOpen(true);
-  };
+  }, []);
 
   const handleBlockSlot = async (start: Date, end: Date) => {
     const settings = await settingsStorage.get();
@@ -165,13 +165,13 @@ const Index = () => {
     toast({ title: t('appointment.blockedTitle'), description: t('appointment.blockedDescription') });
   };
 
-  const handleUnblockSlot = async (slot: BlockedSlot) => {
+  const handleUnblockSlot = useCallback(async (slot: BlockedSlot) => {
     const settings = await settingsStorage.get();
     const nextBlockedSlots = (settings.blockedSlots ?? []).filter((candidate) => candidate.id !== slot.id);
     await settingsStorage.update({ blockedSlots: nextBlockedSlots });
     setBlockedSlots(nextBlockedSlots);
     toast({ title: t('appointment.unblockedTitle'), description: t('appointment.unblockedDescription') });
-  };
+  }, [t, toast]);
   
   const handlePatientClick = (patient: Patient) => {
     setSelectedPatient(patient);
@@ -323,7 +323,13 @@ const Index = () => {
     setMobileNavigationOpen(false);
   };
 
-  // Save new or updated appointment to appointmentsStorage
+  const applySavedAppointment = useCallback((saved: Appointment) => {
+    appointmentVersion.current++;
+    setSidebarAppointments(records => mergeAppointment(records, saved));
+    publishSavedAppointment(saved);
+    if (activeTab !== 'dashboard') handleRefresh();
+  }, [activeTab, handleRefresh]);
+
   const handleSaveAppointment = async (data: any) => {
     if (appointmentSaveInFlightRef.current) {
       return;
@@ -333,20 +339,7 @@ const Index = () => {
     setSavingAppointment(true);
 
     try {
-      const [patientsArr, existingAppointments] = await Promise.all([
-        patientsStorage.getAll(),
-        appointmentsStorage.getAll(),
-      ]);
-      const patientObj = patientsArr.find((p: any) => {
-        const id = p.id ?? p._id ?? p.patientId ?? String(p.email ?? p.name ?? '');
-        return id === data.patientId;
-      });
-      let patientName: string | undefined = data.patientName;
-      if (patientObj) {
-        const fullName = `${patientObj.firstName ?? ''} ${patientObj.lastName ?? ''}`.trim();
-        const legacyName = 'name' in patientObj && typeof patientObj.name === 'string' ? patientObj.name : undefined;
-        patientName = (legacyName ?? fullName) || patientObj.email;
-      }
+      const patientName = data.patientName;
 
       const originalTimes = selectedAppointment ? appointmentTimes(selectedAppointment) : null;
       const unchangedSchedule = originalTimes &&
@@ -362,7 +355,10 @@ const Index = () => {
       const durationMinutes = Math.round(durationMs / (1000 * 60));
       const validDuration = durationMinutes as 30 | 45 | 60 | 90 | 120;
 
-      const conflictingAppointment = !unchangedSchedule && existingAppointments.find((appointment: any) => {
+      const [existingAppointments, settings] = unchangedSchedule ? [[], null] : await Promise.all([
+        appointmentsStorage.getAll(), settingsStorage.get(true),
+      ]);
+      const conflictingAppointment = existingAppointments.find((appointment: any) => {
         if (appointment.id === selectedAppointment?.id || appointment.status === 'cancelled') {
           return false;
         }
@@ -388,8 +384,7 @@ const Index = () => {
         throw conflictError;
       }
 
-      if (!unchangedSchedule) {
-        const settings = await settingsStorage.get(true);
+      if (settings) {
         const start = new Date(startMs);
         const available = getAvailableStarts(start, durationMinutes, settings, existingAppointments, selectedAppointment?.id, Date.now())
           .some((candidate) => candidate.getTime() === startMs);
@@ -418,13 +413,11 @@ const Index = () => {
         const saved = await appointmentsStorage.update(selectedAppointment.id, updatedAppt);
         setSelectedAppointment(null);
         setAppointmentDialogOpen(false);
-        handleRefresh();
+        applySavedAppointment(saved);
         return saved;
       } else {
         // create
-        const id = Date.now().toString();
         const newAppt = {
-          id,
           title: data.title,
           patientId: data.patientId,
           patientName: patientName,
@@ -434,13 +427,11 @@ const Index = () => {
           duration: validDuration,
           notes: data.notes,
           status: 'scheduled' as const,
-          createdAt: new Date().toISOString()
         };
-        await appointmentsStorage.add(newAppt);
+        const saved = await appointmentsStorage.add(newAppt);
+        applySavedAppointment(saved);
         setAppointmentDialogOpen(false);
       }
-
-      handleRefresh();
     } catch (e) {
       if (e instanceof Error && 'status' in e && e.status === 409) {
         handleRefresh();
@@ -531,7 +522,7 @@ const Index = () => {
                     blockedSlots={blockedSlots}
                     onUnblockSlot={handleUnblockSlot}
                     documentationReminderIds={documentation.previousIds}
-                    onAppointmentsChanged={handleRefresh}
+                    onAppointmentsChanged={applySavedAppointment}
                   />
                 </Suspense>
             )}

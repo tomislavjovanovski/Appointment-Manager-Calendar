@@ -13,9 +13,11 @@ export function change(before, after) {
 
 export function compare(current, previous) {
   const rows = [];
+  const warm = new Map();
   const counts = { Faster: 0, Stable: 0, Slower: 0 };
   for (const data of current) {
-    const base = previous.find(item => item.size === data.size && item.iterations === data.iterations &&
+    const base = previous.find(item => item.timingVersion === data.timingVersion &&
+      item.size === data.size && item.iterations === data.iterations &&
       item.chromium === data.chromium);
     for (const row of data.summary) {
       const old = base?.summary.find(item => item.mode === row.mode && item.operation === row.operation);
@@ -25,7 +27,16 @@ export function compare(current, previous) {
       };
       const trend = old ? change(old.ms.p50, row.ms.p50).split(' ')[0] : null;
       if (trend && Object.hasOwn(counts, trend)) counts[trend]++;
-      rows.push(`| ${data.size} | ${row.mode} | ${row.operation} | ${timing('p50')} | ${timing('p95')} |`);
+      if (row.mode === 'warm') {
+        if (!warm.has(row.operation)) warm.set(row.operation, new Map());
+        const delta = trend ? change(old.ms.p50, row.ms.p50).split(' ')[1] : '';
+        const indicator = trend === 'Slower' ? '🔴' : trend === 'Faster' ? '🟢' : '';
+        warm.get(row.operation).set(data.size, `${indicator} ${Math.round(row.ms.p50)} ms ${delta}`.trim());
+      }
+      const calls = row.requests?.p50;
+      const lastCalls = old?.requests?.p50;
+      const api = lastCalls !== undefined && calls !== lastCalls ? `${lastCalls} → ${calls}` : calls ?? '—';
+      rows.push(`| ${data.size} | ${row.mode} | ${row.operation} | ${timing('p50')} | ${timing('p95')} | ${api} |`);
     }
   }
   const compared = counts.Faster + counts.Stable + counts.Slower;
@@ -33,8 +44,13 @@ export function compare(current, previous) {
     `### ${current[0].commit.slice(0, 8)}${previous.length ? ` vs ${previous[0].commit.slice(0, 8)}` : ''}`,
     compared ? `**Median:** ${counts.Faster} faster · ${counts.Stable} stable · ${counts.Slower} slower` : '',
     compared < rows.length ? `${rows.length - compared} measurements without a comparable baseline.` : '',
-    '', `| Appointments | Run | Interaction | Median (p50) | ${current[0].iterations === 3 ? 'Max (3 samples)' : 'Tail (p95)'} |`,
-    '|---:|---|---|---|---|', ...rows, '',
+    '',
+    `| Warm median | ${current.map(data => data.size.toLocaleString('en-US')).join(' | ')} |`,
+    `|---|${'---:|'.repeat(current.length)}`,
+    ...Array.from(warm, ([name, values]) => `| ${name} | ${current.map(data => values.get(data.size) ?? '—').join(' | ')} |`),
+    '', '<details><summary>All timings and API requests</summary>', '',
+    `| Appointments | Run | Interaction | Median (p50) | ${current[0].iterations === 3 ? 'Max (3 samples)' : 'Tail (p95)'} | API calls (p50) |`,
+    '|---:|---|---|---:|---:|---:|', ...rows, '', '</details>', '',
   ].join('\n');
 }
 

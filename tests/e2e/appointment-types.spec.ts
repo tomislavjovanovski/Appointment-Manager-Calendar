@@ -307,14 +307,12 @@ for (const mobile of [false, true]) {
     await page.clock.setFixedTime(new Date('2026-10-26T09:00:00'));
     const records: Record<string, unknown>[] = [];
     let appointmentReads = 0;
-    let saved = false;
-    let refreshStarted = false;
-    let failSettings = false;
-    let releaseRefresh: () => void = () => {};
-    const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve; });
-    await page.route('**/api/settings', (route) => route.fulfill(failSettings
-      ? { status: 500, json: { error: 'Unavailable' } }
-      : { json: {
+    const requests: string[] = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith('/api/')) requests.push(`${request.method()} ${path}`);
+    });
+    await page.route('**/api/settings', (route) => route.fulfill({ json: {
         locale: 'en', startTime: '08:00', endTime: '18:00', workingDays: [1, 2, 3, 4, 5], timeSlotMinutes: 30,
       } }));
     await page.route('**/api/patients', (route) => route.fulfill({ json: [PATIENTS.alice] }));
@@ -322,20 +320,14 @@ for (const mobile of [false, true]) {
       if (route.request().method() === 'POST') {
         const created = { ...route.request().postDataJSON(), id: 'smooth-booking', createdAt: '2026-10-26' };
         records.push(created);
-        saved = true;
         await route.fulfill({ status: 201, json: created });
       } else {
         appointmentReads += 1;
-        if (saved) {
-          refreshStarted = true;
-          await refreshGate;
-        }
         await route.fulfill({ json: records });
       }
     });
     await page.route('**/api/appointments/smooth-booking', async (route) => {
       records[0] = { ...records[0], ...route.request().postDataJSON() };
-      failSettings = true;
       await route.fulfill({ json: records[0] });
     });
     await page.goto('/');
@@ -370,25 +362,24 @@ for (const mobile of [false, true]) {
     expect(appointmentReads).toBeGreaterThan(readsBeforeCancel);
     await page.getByTestId('patient-first-name').fill('Alice');
     await page.getByTestId(`patient-name-match-${PATIENTS.alice.id}`).click();
+    requests.length = 0;
     await page.getByTestId('booking-submit-btn').click();
-    await expect.poll(() => refreshStarted).toBe(true);
     await expect(page.getByTestId('booking-dialog')).toBeHidden();
-    await expect(header).toHaveAttribute('data-test-stable', 'header');
-    await expect(grid).toHaveAttribute('data-test-stable', 'grid');
-    releaseRefresh();
     await expect(calendar.getByTestId(mobile ? 'mobile-appointment' : 'appointment-block').filter({ hasText: 'Alice' })).toBeVisible();
+    expect(requests.sort()).toEqual(['GET /api/appointments', 'GET /api/settings', 'POST /api/appointments']);
     await expect(header).toHaveAttribute('data-test-stable', 'header');
     await expect(grid).toHaveAttribute('data-test-stable', 'grid');
 
     await calendar.getByTestId(mobile ? 'mobile-appointment' : 'appointment-block').filter({ hasText: 'Alice' }).click();
     await page.getByTestId('appointment-notes').fill('Updated note');
+    await expect(page.getByTestId('available-starts')).toHaveAttribute('aria-busy', 'false');
+    requests.length = 0;
     await page.getByTestId('booking-submit-btn').click();
-    const error = page.getByRole('alert').filter({ hasText: 'Unable to load the schedule' });
-    await expect(error).toBeVisible();
-    if (!mobile) await expect(findButton).toHaveAttribute('data-test-stable', 'find');
-    failSettings = false;
-    await error.getByRole('button', { name: 'Retry' }).click();
-    await expect(calendar.getByTestId(mobile ? 'mobile-appointment' : 'appointment-block').filter({ hasText: 'Alice' })).toBeVisible();
+    await expect(page.getByTestId('booking-dialog')).toBeHidden();
+    expect(requests).toEqual(['PUT /api/appointments/smooth-booking']);
+    await expect(grid).toHaveAttribute('data-test-stable', 'grid');
+    await calendar.getByTestId(mobile ? 'mobile-appointment' : 'appointment-block').filter({ hasText: 'Alice' }).click();
+    await expect(page.getByTestId('appointment-notes')).toHaveValue('Updated note');
   });
 
   test(`a follow-up keeps the patient but not clinical notes on ${mobile ? 'mobile' : 'desktop'}`, async ({ page }) => {

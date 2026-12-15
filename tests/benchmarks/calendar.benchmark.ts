@@ -1,5 +1,5 @@
 import { test, type Page } from '@playwright/test';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { preview } from 'vite';
 import { PATIENTS } from '../test-data/seed';
 import { E2E_USER } from '../utils/authHelper';
@@ -81,15 +81,36 @@ async function serve(size: number) {
   return { server, reset: () => { saved = ''; } };
 }
 
-type Sample = { mode: string; operation: string; ms: number; requests: string[] };
+type Sample = { mode: string; operation: string; ms: number; requests: string[]; wallMs?: number };
+
+// Installed only in the synthetic benchmark, before the application starts.
+function installTiming() {
+  performance.setResourceTimingBufferSize(1000);
+  function observe(selector: string, start: number) {
+    performance.mark('interaction-start', { startTime: start });
+    const check = () => {
+      const target = document.querySelector<HTMLElement>(selector);
+      if (!target?.getClientRects().length || !target.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) {
+        requestAnimationFrame(check);
+        return;
+      }
+      // Allow the frame containing the visible result to be painted.
+      requestAnimationFrame(() => performance.mark('interaction-end'));
+    };
+    requestAnimationFrame(check);
+  }
+  window.addEventListener('benchmark-arm', event => {
+    const { selector, input } = (event as CustomEvent<{ selector: string; input: string }>).detail;
+    performance.clearMarks('interaction-start');
+    performance.clearMarks('interaction-end');
+    window.addEventListener(input, e => observe(selector, e.timeStamp), { capture: true, once: true });
+  });
+  observe('[data-testid="appointment-block"][data-appointment-id="a2"]', 0);
+}
 
 async function journey(page: Page, size: number, samples: Sample[], reset: () => void) {
   await page.clock.setFixedTime(new Date(now));
-  const requests: string[] = [];
-  page.on('request', request => {
-    const path = new URL(request.url()).pathname;
-    if (path.startsWith('/api/')) requests.push(`${request.method()} ${path}`);
-  });
+  await page.addInitScript(installTiming);
   const id = (name: string) => page.getByTestId(name);
   const event = (key: string) => page.locator(`[data-testid="appointment-block"][data-appointment-id="${key}"]`);
   const cancel = async () => {
@@ -97,52 +118,64 @@ async function journey(page: Page, size: number, samples: Sample[], reset: () =>
     await id('booking-dialog').waitFor({ state: 'hidden' });
   };
   for (const mode of ['cold', 'warm']) {
-    const measure = async (operation: string, action: () => Promise<void>) => {
-      const first = requests.length;
+    const measure = async (operation: string, selector: string, action: () => Promise<void>, input = 'click') => {
+      if (input !== 'navigation') {
+        await page.evaluate(detail => {
+          window.dispatchEvent(new CustomEvent('benchmark-arm', { detail }));
+        }, { selector, input });
+      }
       const start = performance.now();
       await action();
-      samples.push({ mode, operation, ms: performance.now() - start, requests: requests.slice(first) });
+      await page.waitForFunction(() => performance.getEntriesByName('interaction-end').length > 0, undefined, { timeout: 15_000 });
+      const timing = await page.evaluate(() => {
+        const from = performance.getEntriesByName('interaction-start')[0].startTime;
+        const to = performance.getEntriesByName('interaction-end')[0].startTime;
+        const resources = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+          .filter(r => r.startTime >= from && r.startTime <= to && new URL(r.name).pathname.startsWith('/api/'));
+        const post = resources.find(r => r.responseStatus === 201 && new URL(r.name).pathname === '/api/appointments');
+        return { from, to, saved: post?.responseEnd, calls: resources.map(r => ({
+          at: r.startTime, name: `${r === post ? 'POST' : 'GET'} ${new URL(r.name).pathname}`,
+        })) };
+      });
+      const wallMs = performance.now() - start;
+      const { from, to, saved, calls } = timing;
+      if (operation === 'Save to POST response') {
+        if (saved === undefined || saved < from || saved > to) throw new Error('Missing or invalid POST response timing');
+        samples.push({ mode, operation, ms: saved - from, requests: calls.filter(r => r.at <= saved).map(r => r.name) });
+        samples.push({ mode, operation: 'Refresh after save', ms: to - saved, requests: calls.filter(r => r.at > saved).map(r => r.name) });
+      } else {
+        samples.push({ mode, operation, ms: to - from, wallMs, requests: calls.map(r => r.name) });
+      }
     };
-    await measure('Calendar load', async () => {
+    await measure('Calendar load', '', async () => {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      await event('a2').waitFor();
-    });
-    await measure('Next week', async () => {
+    }, 'navigation');
+    await measure('Next week', '[data-appointment-id="a52"]', async () => {
       await page.getByRole('button', { name: 'Next week', exact: true }).click();
-      await event('a52').waitFor();
     });
     await page.getByRole('button', { name: 'Previous week', exact: true }).click();
     await event('a2').waitFor();
-    await measure('New appointment', async () => {
+    await measure('New appointment', '[data-testid="patient-first-name"]:enabled', async () => {
       await id('new-appointment-btn').click();
-      await id('patient-first-name').waitFor();
     });
     await page.locator('[data-testid="available-starts"][aria-busy="false"]').waitFor();
     await cancel();
-    await measure('Existing appointment', async () => {
+    await measure('Existing appointment', '[data-testid="appointment-notes"]', async () => {
       await event('a2').click();
-      await id('appointment-notes').waitFor();
     });
     await cancel();
     const result = id('find-available-result').first();
-    await measure('Find available', async () => {
+    await measure('Find available', '[data-testid="find-available-result"]', async () => {
       await id('find-available-btn').click();
-      await result.waitFor();
     });
     await result.click();
     await page.locator('[data-testid="available-starts"][aria-busy="false"]').waitFor();
-    await measure('Patient search', async () => {
+    await measure('Patient search', `[data-testid="patient-name-match-p${size - 1}"]`, async () => {
       await id('patient-first-name').fill('Alice');
-      await id(`patient-name-match-p${size - 1}`).waitFor();
-    });
+    }, 'input');
     await id(`patient-name-match-p${size - 1}`).click();
-    await measure('Save to POST response', async () => {
-      const response = page.waitForResponse(r => r.request().method() === 'POST' &&
-        r.url() === `${origin}/api/appointments` && r.status() === 201);
-      await Promise.all([response, id('booking-submit-btn').click()]);
-    });
-    await measure('Refresh after save', async () => {
-      await event('saved').waitFor();
+    await measure('Save to POST response', '[data-testid="appointment-block"][data-appointment-id="saved"]', async () => {
+      await id('booking-submit-btn').click();
     });
     await id('booking-dialog').waitFor({ state: 'hidden' });
     reset();
@@ -176,7 +209,7 @@ for (const size of [1000, 5000, 20000]) {
     });
     mkdirSync('benchmark-results', { recursive: true });
     writeFileSync(`benchmark-results/${size}.json`, JSON.stringify({
-      size, iterations, chromium: browser.version(), commit: process.env.BENCHMARK_SHA ?? process.env.GITHUB_SHA, summary, samples,
+      timingVersion: 2, size, iterations, chromium: browser.version(), commit: process.env.BENCHMARK_SHA ?? process.env.GITHUB_SHA, summary, samples,
     }, null, 2));
     const report = [
       `### ${size} appointments (${iterations} paired runs)`,
@@ -187,6 +220,5 @@ for (const size of [1000, 5000, 20000]) {
       '', '',
     ].join('\n');
     console.log(report);
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report);
   });
 }

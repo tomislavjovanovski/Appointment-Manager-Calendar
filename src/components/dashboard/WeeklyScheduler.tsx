@@ -15,6 +15,7 @@ import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { useSchedulerClock } from '@/hooks/use-scheduler-clock';
 import { useScheduleUpdates } from '@/hooks/use-schedule-sync';
+import { appointmentTimes } from '@/lib/documentationReminders';
 import { getAppointmentTypes, getAppointmentType, appointmentTypeLabel, appointmentBackgroundColor, darkenHexColor } from '@/lib/appointmentTypes';
 
 const SCHEDULER_ZOOM = 44 / 60;
@@ -26,7 +27,7 @@ interface WeeklySchedulerProps {
   blockedSlots?: BlockedSlot[];
   onUnblockSlot?: (slot: BlockedSlot) => Promise<void>;
   documentationReminderIds?: ReadonlySet<string>;
-  onAppointmentsChanged?: () => void;
+  onAppointmentsChanged?: (saved: Appointment) => void;
 }
 
 export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refreshTrigger = 0, blockedSlots, onUnblockSlot, documentationReminderIds, onAppointmentsChanged }: WeeklySchedulerProps) {
@@ -142,10 +143,15 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
     return result;
   }, [patients]);
 
-  const weekAppointments = useMemo(() => appointments.filter((appointment: any) =>
-    Date.parse(appointment.startTime || appointment.start) <= weekEnd.getTime() &&
-    Date.parse(appointment.endTime || appointment.end) >= weekStart.getTime()
-  ), [appointments, weekStart, weekEnd]);
+  const intervals = useMemo(() => appointments.map((appointment) => ({
+    appointment, ...appointmentTimes(appointment),
+  })), [appointments]);
+  const weekAppointments = useMemo(() => {
+    const from = weekStart.getTime();
+    const until = weekEnd.getTime();
+    return intervals.filter(({ start, end }) => start <= until && end >= from)
+      .map(({ appointment }) => appointment);
+  }, [intervals, weekStart, weekEnd]);
   const { isCurrentAppointment } = useSchedulerClock(weekAppointments, step);
   const visibleAppointments = weekAppointments
     .map((apt: any) => {
@@ -266,8 +272,8 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
       const newEndISO = updatedEvent.end.toISOString();
 
       // Conflict prevention: disallow dropping onto an occupied slot.
-      const all = await appointmentsStorage.getAll().catch(() => []);
-      const conflict = all.some((a: any) => a.id !== apt.id && a.startTime === newStartISO);
+      const all = await appointmentsStorage.getAll();
+      const conflict = all.some(a => a.id !== apt.id && a.status !== 'cancelled' && a.startTime === newStartISO);
       if (conflict) {
         toast({
           title: t('toast.syncFailedTitle'),
@@ -277,13 +283,12 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
         return originalEvent;
       }
 
-      await appointmentsStorage.update(apt.id, { startTime: newStartISO, endTime: newEndISO });
-      onAppointmentsChanged?.();
-      const updatedAppointments = await appointmentsStorage.getAll().catch(() => appointments);
-      setAppointments(updatedAppointments);
+      const saved = await appointmentsStorage.update(apt.id, { startTime: newStartISO, endTime: newEndISO });
+      if (onAppointmentsChanged) onAppointmentsChanged(saved);
+      else setAppointments(current => current.map(record => record.id === saved.id ? saved : record));
       setDraggingEventId(null);
       toast({ title: t('settings.savedTitle') ?? 'Saved' });
-      return { ...updatedEvent, appointment: { ...apt, startTime: newStartISO, endTime: newEndISO } };
+      return { ...updatedEvent, appointment: saved };
     } catch (err) {
       setDraggingEventId(null);
       console.error('Failed to update appointment on drop', err);

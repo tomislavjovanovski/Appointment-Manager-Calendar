@@ -25,9 +25,12 @@ test('summary distinguishes p50 improvements from p95 regressions and unmatched 
   assert.match(quickReport, /without a comparable baseline/);
   assert.doesNotMatch(quickReport, /p95/);
   assert.match(report, /abc vs def/);
+  assert.match(report, /Warm median \| 1,000/);
+  assert.match(report, /Save \| 🟢 90 ms \(-10\.0%\)/);
+  assert.ok(report.indexOf('Warm median') < report.indexOf('<details>'));
   assert.match(report, /1 faster · 0 stable · 0 slower/);
   assert.match(report, /100\.0 → 90\.0 ms · Faster \(-10\.0%\).*Slower \(\+20\.0%\)/);
-  for (const baseline of [[], [{ ...previous, chromium: '122' }]]) {
+  for (const baseline of [[], [{ ...previous, chromium: '122' }], [{ ...previous, timingVersion: 1 }]]) {
     assert.match(compare([current], baseline), /without a comparable baseline/);
   }
 });

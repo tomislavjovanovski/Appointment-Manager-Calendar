@@ -94,16 +94,20 @@ Each dataset keeps 50 visits in each of two working weeks and varies historical 
 
 Each size gets 3 paired journeys on push or 20 manually: a fresh browser context (cold), then a repeat
 navigation in that context with the same initial records and browser cache (warm).
-Times include Playwright input and waits for visible UI results. Save ends at the
-mock POST response; refresh ends when the created event appears. These are not
-backend latency measurements. API counts cover requests started within each timed
-step, excluding untimed setup and navigation back.
+Timing version 2 uses browser event timestamps (navigation start for initial load)
+through the frame after the result becomes visible, an approximation of paint.
+Playwright actionability and locator polling are excluded. Patient search includes
+the intentional 500 ms debounce. Chromium Resource Timing splits the save at the
+mock POST response end, before the calendar displays the saved event. These are not
+backend latency measurements. Counts cover completed API resources started in
+the interval and recorded when the sample is collected.
 
-Open the workflow **Summary → Calendar performance** for per-interaction median and
+Open **Summary → Calendar performance** for warm medians across all three sizes.
+Expand **All timings and API requests** for cold and warm per-interaction median and
 maximum (manual: p95) changes against the last successful run of the same type on the same branch. Within a push,
 each subsequent commit compares against the previous commit. Changes within
 ±5% count as stable to reduce runner noise. Missing or expired results, different
-Chromium versions or sample counts start a new baseline. The 14-day
+Chromium versions, timing versions or sample counts start a new baseline. The 14-day
 `calendar-benchmarks-<commit SHA>-<size>` artifact contains JSON
 summaries and raw samples with request methods and paths. No timing or request
 threshold fails CI; broken journeys or harness failures still fail the benchmark job.
