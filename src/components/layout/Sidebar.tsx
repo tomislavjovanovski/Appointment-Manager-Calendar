@@ -129,7 +129,7 @@ export function Sidebar({ activeTab, onTabChange, stats = [], className, brandNa
                     variant="ghost"
                     data-testid={item.testId}
                     className={cn(
-                      'h-11 w-full justify-start rounded-xl text-left text-sm font-medium transition-all duration-200',
+                      'h-11 w-full justify-start rounded-xl text-left text-sm font-medium transition-colors',
                       isActive
                         ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/15 hover:bg-primary hover:text-primary-foreground'
                         : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'

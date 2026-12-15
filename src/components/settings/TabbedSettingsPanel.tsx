@@ -508,7 +508,7 @@ export function TabbedSettingsPanel({ onSettingsSaved, onPatientsMerged }: Reado
                       data-selected={isSelected ? 'true' : 'false'}
                       aria-pressed={isSelected}
                       onClick={() => toggleWorkingDay(day.id)}
-                      className={`min-w-0 rounded-lg border-2 px-1 py-2.5 text-center text-xs font-medium transition-all sm:py-3 ${
+                      className={`min-w-0 rounded-lg border-2 px-1 py-2.5 text-center text-xs font-medium transition-colors focus-visible:outline-primary sm:py-3 ${
                         isSelected
                           ? 'border-primary bg-primary text-primary-foreground'
                           : 'border-border bg-background hover:border-primary/50'

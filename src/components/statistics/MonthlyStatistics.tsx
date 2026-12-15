@@ -125,7 +125,7 @@ export function MonthlyStatistics({ refreshTrigger = 0 }: Readonly<MonthlyStatis
   const formatPercent = (value: number) => `${value.toFixed(1)}%`;
 
   const sectionTitle = 'text-sm font-semibold tracking-tight text-foreground md:text-base md:text-heading';
-  const cardClass = 'border-border/70 shadow-none';
+  const cardClass = 'border-border/80 shadow-none';
 
   return (
     <div className="space-y-5 md:space-y-6" data-testid="statistics-page">

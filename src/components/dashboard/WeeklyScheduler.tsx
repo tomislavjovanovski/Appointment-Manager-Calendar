@@ -451,7 +451,7 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                     data-current={isCurrent ? 'true' : 'false'}
                     data-card-layout={cardLayout}
                     className={cn(
-                      'relative h-full w-full overflow-hidden rounded-lg border border-border/30 text-left text-foreground [container-type:inline-size] transition-[box-shadow,border-color] duration-150 hover:border-border/60 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:ring-inset focus-visible:ring-primary',
+                      'relative h-full w-full overflow-hidden rounded-lg border border-foreground/10 text-left text-foreground [container-type:inline-size] transition-[box-shadow,border-color] duration-150 hover:border-foreground/30 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:ring-inset focus-visible:ring-primary',
                       isDragging ? 'pointer-events-none opacity-60 ring-1 ring-primary/30' : 'cursor-pointer'
                     )}
                     style={{
@@ -514,7 +514,7 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                       cardLayout === 'compact' ? 'justify-center' : 'py-1'
                     )} style={{ paddingLeft: 20 / SCHEDULER_ZOOM }}>
                       <div className={cn(
-                        'min-w-0 shrink-0 text-[18.5px] font-semibold leading-[22px]',
+                        'min-w-0 shrink-0 text-[18.5px] font-semibold leading-[22px] text-heading',
                         cardLayout === 'tall' ? '[display:-webkit-box] [-webkit-line-clamp:2] [-webkit-box-orient:vertical] overflow-hidden [overflow-wrap:anywhere]' : 'truncate',
                         isCurrent && 'pr-5'
                       )}>

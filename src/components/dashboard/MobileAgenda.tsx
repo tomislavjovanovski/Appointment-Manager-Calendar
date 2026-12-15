@@ -349,7 +349,7 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
                 aria-label={dayLabel + statusLabel}
                 onClick={() => selectDate(date)}
                 className={cn(
-                  'relative h-auto min-w-0 flex-col rounded-xl border border-input bg-background px-1 py-2 text-center text-foreground shadow-sm transition-shadow duration-500 ease-in-out hover:bg-background hover:text-foreground motion-reduce:transition-none sm:rounded-2xl sm:px-2.5 sm:py-2.5',
+                  'relative h-auto min-w-0 flex-col rounded-xl border border-input bg-background px-1 py-2 text-center text-foreground shadow-sm transition-shadow duration-150 ease-out hover:bg-background hover:text-foreground motion-reduce:transition-none sm:rounded-2xl sm:px-2.5 sm:py-2.5',
                   isSelected && 'shadow-md',
                   !working && 'bg-muted/40 opacity-40',
                   full && 'border-destructive/50 bg-destructive/10 hover:bg-destructive/10'
@@ -362,7 +362,7 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'pointer-events-none absolute -inset-px flex flex-col items-center justify-center gap-2 rounded-[inherit] border border-primary bg-primary px-1 py-2 text-primary-foreground transition-opacity duration-500 ease-in-out motion-reduce:transition-none sm:px-2.5 sm:py-2.5',
+                    'pointer-events-none absolute -inset-px flex flex-col items-center justify-center gap-2 rounded-[inherit] border border-primary bg-primary px-1 py-2 text-primary-foreground transition-opacity duration-150 ease-out motion-reduce:transition-none sm:px-2.5 sm:py-2.5',
                     isSelected ? 'opacity-100' : 'opacity-0'
                   )}
                 >
@@ -383,7 +383,7 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
                     {freeCount}
                     <span
                       className={cn(
-                        'absolute inset-0 flex items-center justify-center rounded-[inherit] bg-background text-primary transition-opacity duration-500 ease-in-out motion-reduce:transition-none',
+                        'absolute inset-0 flex items-center justify-center rounded-[inherit] bg-background text-primary transition-opacity duration-150 ease-out motion-reduce:transition-none',
                         isSelected ? 'opacity-100' : 'opacity-0'
                       )}
                     >
@@ -486,7 +486,7 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
                   type="button"
                   data-testid="mobile-free-slot"
                   onClick={() => onCreateAppointment(item.start)}
-                  className="flex w-full items-center justify-between gap-2 rounded-2xl border border-dashed border-primary/40 bg-primary/5 px-3 py-2 text-left text-sm text-primary transition-transform active:scale-[0.99]"
+                  className="flex w-full items-center justify-between gap-2 rounded-2xl border border-dashed border-primary/40 bg-primary/5 px-3 py-2 text-left text-sm text-primary transition-colors active:bg-primary/10"
                 >
                   <span className="tabular-nums">
                     <span className="font-semibold">{format(item.start, 'HH:mm')} - {format(item.end, 'HH:mm')}</span>
@@ -512,7 +512,7 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
               data-current={isCurrent ? 'true' : 'false'}
               type="button"
               onClick={() => onAppointmentClick(appointment)}
-              className="relative flex w-full items-stretch overflow-hidden rounded-2xl border border-border/70 text-left text-foreground shadow-soft transition-transform active:scale-[0.99]"
+              className="relative flex w-full items-stretch overflow-hidden rounded-2xl border border-border/70 text-left text-foreground shadow-soft transition-colors active:border-primary/60"
               style={{ backgroundColor: appointmentBackgroundColor(definition.color, isCurrent) }}
             >
               {isCurrent && (

@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0s !important;
+  }
+}
+
 /* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
 All colors MUST be HSL.
 */
@@ -58,7 +64,7 @@ All colors MUST be HSL.
     --gradient-accent: linear-gradient(135deg, hsl(var(--accent)), hsl(var(--accent-hover)));
     --gradient-medical: linear-gradient(135deg, hsl(var(--medical-blue)), hsl(var(--medical-purple)));
     
-    --shadow-soft: 0 2px 8px hsl(var(--primary) / 0.08);
+    --shadow-soft: 0 1px 3px hsl(var(--foreground) / 0.06), 0 2px 6px hsl(var(--primary) / 0.03);
     --shadow-medium: 0 4px 16px hsl(var(--primary) / 0.12);
     --shadow-strong: 0 8px 32px hsl(var(--primary) / 0.16);
     
@@ -90,6 +96,7 @@ All colors MUST be HSL.
   }
 
   .dark {
+    --shadow-soft: 0 2px 6px hsl(0 0% 0% / 0.18);
     --heading: 210 40% 98%;
     --workspace-background: 222.2 84% 4.9%;
     --background: 222.2 84% 4.9%;
@@ -151,6 +158,40 @@ All colors MUST be HSL.
 }
 
 @layer components {
+  .field-feedback {
+    @apply transition-[border-color,box-shadow] duration-150;
+  }
+
+  .field-feedback:where(:not(:disabled):not(:focus):hover) {
+    border-color: hsl(var(--primary) / 0.55);
+  }
+
+  .field-feedback[aria-invalid="true"] {
+    @apply border-destructive ring-destructive;
+  }
+
+  .menu-option {
+    @apply transition-colors focus:bg-primary/10 focus:text-primary;
+  }
+
+  @keyframes surface-in {
+    from { opacity: 0; }
+  }
+
+  @keyframes surface-out {
+    to { opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .surface-fade[data-state="open"] {
+      animation: surface-in 150ms ease-out;
+    }
+
+    .surface-fade[data-state="closed"] {
+      animation: surface-out 120ms ease-in;
+    }
+  }
+
   .login-calendar-pattern {
     background-image:
       linear-gradient(to right, hsl(0 0% 100% / 0.08) 1px, transparent 1px),

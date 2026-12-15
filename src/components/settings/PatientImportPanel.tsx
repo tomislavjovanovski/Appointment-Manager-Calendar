@@ -143,11 +143,11 @@ export function PatientImportPanel({ onImported }: Readonly<{ onImported?: () =>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead><tr className="border-b">
+                <thead><tr className="border-b bg-muted/50 text-heading">
                   {['source', 'existing', 'action'].map((key) => <th key={key} scope="col" className="p-2">{t(`patientImport.${key}`)}</th>)}
                 </tr></thead>
                 <tbody>{entries.slice(0, limit).map((entry) => (
-                  <tr key={entry.row} className="border-b align-top">
+                  <tr key={entry.row} className="border-b border-border/60 align-top transition-colors hover:bg-primary/5">
                     <td className="p-2"><p>{entry.name}</p><p className="font-mono">{entry.embg || '-'}</p><p className="text-muted-foreground">{entry.address}</p>
                       {entry.registrationDate && <p>{t('patientImport.registrationDate')}: {entry.registrationDate}</p>}
                       {entry.dateOfBirth && <p>{t('createPatient.dob')}: {entry.dateOfBirth}</p>}

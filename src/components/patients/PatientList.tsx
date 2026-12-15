@@ -99,7 +99,7 @@ export function PatientList({ onPatientClick, onCreatePatient, onPatientDeleted,
         <Button 
           data-testid="add-patient-btn"
           onClick={onCreatePatient}
-          className="h-10 shrink-0 shadow-sm transition-shadow hover:shadow-md md:h-8 md:px-2.5 md:text-xs"
+          className="h-10 shrink-0 shadow-sm md:h-8 md:px-2.5 md:text-xs"
         >
           <Plus className="mr-2 h-4 w-4" />
           {t('patients.addPatient')}
@@ -213,7 +213,7 @@ export function PatientList({ onPatientClick, onCreatePatient, onPatientDeleted,
                       <button
                         type="button"
                         data-testid="patient-card"
-                        className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
+                        className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-primary/5 active:bg-primary/10"
                         onClick={() => onPatientClick(patient)}
                       >
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-medical-blue text-xs font-semibold text-primary-foreground">

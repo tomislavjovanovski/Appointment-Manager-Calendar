@@ -282,7 +282,7 @@ export default function Login() {
               )}
             </div>
 
-            <Button type="submit" className="h-11 w-full rounded-xl text-sm font-semibold shadow-md shadow-primary/20 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-primary/25 sm:h-12" disabled={submitting} data-testid="login-submit">
+            <Button type="submit" className="h-11 w-full rounded-xl text-sm font-semibold shadow-sm sm:h-12" disabled={submitting} data-testid="login-submit">
               {submitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />

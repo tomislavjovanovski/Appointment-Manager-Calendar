@@ -41,6 +41,7 @@ It is a tool for dental teams, not a patient-facing dentist directory or a clini
 - Clicking a free slot opens booking with that date and start time selected. The core booking dialog is loaded with the dashboard; secondary screens remain lazy-loaded.
 - Edit, delete, and drag appointments to reschedule on desktop.
 - On desktop, the same header keeps navigation, Find next available and New appointment accessible across Calendar, Patients, Statistics and Settings. Add patient stays on the Patients page.
+- Shared dialogs and menus fade without moving the content. The system reduced-motion preference disables these fades and control transitions.
 - Use color-coded categories for consultations, follow-ups, procedures, cleaning/prevention, prosthetics/orthodontics, and urgent interventions.
 - Configure appointment durations: 30, 45, 60, 90, and 120 minutes.
 - Configure calendar intervals: 15, 30, or 60 minutes.
