@@ -100,11 +100,16 @@ test('future appointments are not counted, even if already marked completed', ()
   assert.deepEqual(result.summaries[0].pending.map((record) => record.id), ['previous']);
 });
 
-test('returning after the last appointment derives reminders without witnessing any clock transition', () => {
-  const result = derive([{ ...previous, status: 'completed' }, { ...current, status: 'completed' }], at(8, 0, 7));
+test('returning after appointments preserves historical summaries but reminders expire at midnight', () => {
+  const records = [{ ...previous, status: 'completed' }, { ...current, status: 'completed' }];
+  const sameDay = derive(records, at(12));
+  assert.deepEqual([...sameDay.previousIds], ['previous', 'current']);
+  const result = derive(records, at(8, 0, 7));
   assert.equal(result.summaries[0].day, localDayKey(new Date(at(9))));
   assert.equal(result.summaries[0].withoutNotes, 2);
-  assert.equal(result.previousIds.has('previous'), true);
+  assert.deepEqual(result.summaries[0].pending.map((record) => record.id), ['previous', 'current']);
+  assert.deepEqual([...result.previousIds], []);
+  assert.equal(result.latestEnded, null);
 });
 
 test('saving a note and changing status immediately recalculate both reminder types', () => {
@@ -152,9 +157,10 @@ test('local calendar day differs from UTC and overnight appointments are counted
       const result = derive([overnight], at(0, 30, 7));
       assert.equal(result.summaries[0].day, '2026-11-06');
       assert.equal(result.summaries[0].completed, 1);
+      assert.deepEqual(result.summaries[0].pending.map((record) => record.id), ['overnight']);
       assert.equal(localDayKey(localDayDate('2026-11-06')), '2026-11-06');
       const nextDay = appointment('next', at(1, 0, 7), at(1, 30, 7));
-      assert.deepEqual([...derive([overnight, nextDay], at(2, 0, 7)).previousIds], ['overnight', 'next']);
+      assert.deepEqual([...derive([overnight, nextDay], at(2, 0, 7)).previousIds], ['next']);
     }
     process.env.TZ = 'Europe/Skopje';
     const utcPreviousDay = appointment('utc-previous', Date.parse('2026-11-05T23:15:00Z'), Date.parse('2026-11-05T23:45:00Z'), { status: 'completed' });

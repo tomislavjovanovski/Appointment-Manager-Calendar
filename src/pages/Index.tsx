@@ -1,27 +1,40 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { APP_NAVIGATION, Sidebar, SidebarToggle } from '@/components/layout/Sidebar';
-import { useAuth } from '@/auth/AuthProvider';
-import { WeeklyScheduler } from '@/components/dashboard/WeeklyScheduler';
-import { PatientList } from '@/components/patients/PatientList';
-import { MonthlyStatistics } from '@/components/statistics/MonthlyStatistics';
-import { TabbedSettingsPanel } from '@/components/settings/TabbedSettingsPanel';
-import AppointmentDialog from '@/components/appointments/AppointmentDialog';
-import { CreatePatientDialog } from '@/components/patients/CreatePatientDialog';
+import { lazy, Suspense, useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { APP_NAVIGATION, Sidebar } from '@/components/layout/Sidebar';
+import { FindNextAvailable } from '@/components/dashboard/FindNextAvailable';
+import { ChunkErrorBoundary } from '@/components/layout/ChunkErrorBoundary';
+import { DashboardHeader } from '@/components/dashboard/DashboardHeader';
 import { Patient, Appointment, AppointmentSettings, BlockedSlot } from '@/types/appointment';
 import { appointmentsStorage, patientsStorage, settingsStorage } from '@/lib/storage';
 import { useI18n } from '@/i18n';
 import { useToast } from '@/hooks/use-toast';
-import { MobileAgenda } from '@/components/dashboard/MobileAgenda';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Menu, Plus } from 'lucide-react';
+import { Loader2, Menu, Plus } from 'lucide-react';
 import { format, isSameDay, isSameMonth, isSameWeek, isValid } from 'date-fns';
-import { DocumentationSummary, DocumentationReviewDialog } from '@/components/dashboard/DocumentationSummary';
 import { useDocumentationReminders } from '@/hooks/use-documentation-reminders';
 import { appointmentTimes } from '@/lib/documentationReminders';
 import BrandLogo from '@/components/brand/BrandLogo';
 import brand from '@/config/brand.json';
+import type { AppointmentDuration } from '@/lib/appointmentTypes';
+import { getAvailableStarts } from '@/lib/appointmentAvailability';
+import { useIsMobile } from '@/hooks/use-mobile';
+
+const loadWeeklyScheduler = () => import('@/components/dashboard/WeeklyScheduler');
+const loadMobileAgenda = () => import('@/components/dashboard/MobileAgenda');
+const WeeklyScheduler = lazy(() => loadWeeklyScheduler().then((module) => ({ default: module.WeeklyScheduler })));
+const MobileAgenda = lazy(() => loadMobileAgenda().then((module) => ({ default: module.MobileAgenda })));
+const loadAppointmentDialog = () => import('@/components/appointments/AppointmentDialog');
+const PatientList = lazy(() => import('@/components/patients/PatientList').then((module) => ({ default: module.PatientList })));
+const MonthlyStatistics = lazy(() => import('@/components/statistics/MonthlyStatistics').then((module) => ({ default: module.MonthlyStatistics })));
+const TabbedSettingsPanel = lazy(() => import('@/components/settings/TabbedSettingsPanel').then((module) => ({ default: module.TabbedSettingsPanel })));
+const CreatePatientDialog = lazy(() => import('@/components/patients/CreatePatientDialog').then((module) => ({ default: module.CreatePatientDialog })));
+const DocumentationSummary = lazy(() => import('@/components/dashboard/DocumentationSummary').then((module) => ({ default: module.DocumentationSummary })));
+const DocumentationReviewDialog = lazy(() => import('@/components/dashboard/DocumentationSummary').then((module) => ({ default: module.DocumentationReviewDialog })));
+
+function FeatureLoading() {
+  return <div className="flex min-h-32 items-center justify-center" role="status" aria-live="polite"><Loader2 className="h-5 w-5 animate-spin text-primary motion-reduce:animate-none" /></div>;
+}
 
 const rangesOverlap = (
   startA: number,
@@ -32,16 +45,31 @@ const rangesOverlap = (
 
 const Index = () => {
   const { t, initialSettings } = useI18n();
-  const { user } = useAuth();
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const [activeTab, setActiveTab] = useState('dashboard');
   const [brandSettings, setBrandSettings] = useState<Pick<AppointmentSettings, 'practiceName' | 'logoDataUrl' | 'appointmentTypes'>>(initialSettings ?? {});
   const brandName = brandSettings.practiceName?.trim() || t('sidebar.appName');
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [appointmentDialogOpen, setAppointmentDialogOpen] = useState(false);
+  const [appointmentDialogMounted, setAppointmentDialogMounted] = useState(false);
+  // A new lazy component per attempt: React.lazy remembers a rejected import and would never retry it.
+  const [dialogLoader, setDialogLoader] = useState(() => ({ attempt: 0, Component: lazy(loadAppointmentDialog) }));
+  const AppointmentDialog = dialogLoader.Component;
+  const appointmentDialogOpenRef = useRef(false);
+  appointmentDialogOpenRef.current = appointmentDialogOpen;
+  const dialogLoadFailedRef = useRef(false);
+  const [findAvailableOpen, setFindAvailableOpen] = useState(false);
+  const [findSession, setFindSession] = useState(0);
+  const findTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [patientDialogOpen, setPatientDialogOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date>();
+  const [selectedDuration, setSelectedDuration] = useState<AppointmentDuration>();
+  const appointmentInitialValues = useMemo(() => selectedDuration
+    ? { duration: `${selectedDuration}` as const }
+    : undefined, [selectedDuration]);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [patientRefreshTrigger, setPatientRefreshTrigger] = useState(0);
   const [blockedSlots, setBlockedSlots] = useState<BlockedSlot[]>(initialSettings?.blockedSlots ?? []);
   const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
@@ -53,6 +81,7 @@ const Index = () => {
   const [patientSummary, setPatientSummary] = useState({ total: 0, newThisMonth: 0 });
   const [patientStatsError, setPatientStatsError] = useState(false);
   const [overviewLoading, setOverviewLoading] = useState(true);
+  const overviewLoaded = useRef(false);
   const [overviewError, setOverviewError] = useState(false);
   const [today, setToday] = useState(() => new Date());
   const [sidebarStats, setSidebarStats] = useState({
@@ -61,11 +90,38 @@ const Index = () => {
     visitsThisMonth: 0,
   });
 
+  const handleDialogLoadFailure = useCallback(() => {
+    // Background loading stays quiet and stops; only a failure the user is waiting on is reported.
+    dialogLoadFailedRef.current = true;
+    setDialogLoader((current) => ({ attempt: current.attempt + 1, Component: lazy(loadAppointmentDialog) }));
+    setAppointmentDialogMounted(false);
+    if (!appointmentDialogOpenRef.current) return;
+    setAppointmentDialogOpen(false);
+    setSelectedAppointment(null);
+    setSelectedDate(undefined);
+    setSelectedDuration(undefined);
+    toast({ title: t('common.error'), description: t('appointment.loadFailed'), variant: 'destructive' });
+  }, [t, toast]);
+
   const handleCreateAppointment = (date: Date) => {
     console.log('handleCreateAppointment called with:', date);
     setSelectedAppointment(null);
+    setSelectedDuration(undefined);
     setSelectedDate(date);
     setAppointmentDialogOpen(true);
+  };
+
+  const handleFindAppointment = (date: Date, duration: AppointmentDuration) => {
+    setSelectedAppointment(null);
+    setSelectedDate(date);
+    setSelectedDuration(duration);
+    setAppointmentDialogOpen(true);
+  };
+
+  const handleOpenFinder = (trigger: HTMLButtonElement) => {
+    findTriggerRef.current = trigger;
+    setFindSession((session) => session + 1);
+    setFindAvailableOpen(true);
   };
 
   const handleAppointmentClick = (appointment: Appointment) => {
@@ -113,6 +169,7 @@ const Index = () => {
   }, []);
 
   const documentation = useDocumentationReminders(sidebarAppointments, handleRefresh);
+  const todayDocumentation = documentation.summaries.filter((summary) => summary.day === documentation.today);
   const selectedDocumentationSummary = documentation.summaries.find((summary) => summary.day === documentationReviewDay);
 
   const handleDocumentationReview = (day: string) => {
@@ -148,7 +205,7 @@ const Index = () => {
   const selectedNeedsReminderReview = selectedAppointment &&
     !sidebarAppointments.find((appointment) => appointment.id === selectedAppointment.id)?.documentationReviewedAt &&
     (documentation.previousIds.has(selectedAppointment.id) ||
-     documentation.summaries.some((summary) => summary.pending.some((appointment) => appointment.id === selectedAppointment.id)));
+     todayDocumentation.some((summary) => summary.pending.some((appointment) => appointment.id === selectedAppointment.id)));
   const selectedNeedsReview = selectedNeedsReminderReview ||
     (selectedAppointment && documentation.latestEnded?.id === selectedAppointment.id);
 
@@ -162,12 +219,34 @@ const Index = () => {
     return () => clearInterval(timer);
   }, []);
 
+  // The booking dialog is not needed for the first calendar paint. Its code is requested once the calendar
+  // code and the overview data have arrived and the browser is idle, or immediately when it is opened.
+  useEffect(() => {
+    if (appointmentDialogMounted) return;
+    if (appointmentDialogOpen) {
+      setAppointmentDialogMounted(true);
+      return;
+    }
+    if (overviewLoading || dialogLoadFailedRef.current) return;
+    let active = true;
+    let idle: number | undefined;
+    const mount = () => setAppointmentDialogMounted(true);
+    void (isMobile ? loadMobileAgenda() : loadWeeklyScheduler()).catch(() => undefined).then(() => {
+      if (!active) return;
+      idle = window.requestIdleCallback ? window.requestIdleCallback(mount, { timeout: 2000 }) : window.setTimeout(mount, 200);
+    });
+    return () => {
+      active = false;
+      if (idle !== undefined) (window.cancelIdleCallback ?? window.clearTimeout)(idle);
+    };
+  }, [appointmentDialogMounted, appointmentDialogOpen, overviewLoading, isMobile]);
+
 
   useEffect(() => {
     let isMounted = true;
 
     const loadSidebarStats = async () => {
-      setOverviewLoading(true);
+      if (!overviewLoaded.current) setOverviewLoading(true);
       setOverviewError(false);
       setPatientStatsError(false);
       try {
@@ -193,6 +272,7 @@ const Index = () => {
         }).length;
 
         if (isMounted) {
+          overviewLoaded.current = true;
           setSidebarAppointments(appointments);
           if (patients) setPatientSummary(patients);
           setSidebarStats({
@@ -220,7 +300,7 @@ const Index = () => {
     return () => {
       isMounted = false;
     };
-  }, [refreshTrigger]);
+  }, [refreshTrigger, patientRefreshTrigger]);
 
   const sidebarStatItems = useMemo(
     () => [
@@ -314,6 +394,18 @@ const Index = () => {
         throw conflictError;
       }
 
+      if (!unchangedSchedule) {
+        const settings = await settingsStorage.get(true);
+        const start = new Date(startMs);
+        const available = getAvailableStarts(start, durationMinutes, settings, existingAppointments, selectedAppointment?.id)
+          .some((candidate) => candidate.getTime() === startMs);
+        if (!available) {
+          const error = new Error(t('appointment.unavailableStart'));
+          error.name = 'SlotConflictError';
+          throw error;
+        }
+      }
+
       if (selectedAppointment && selectedAppointment.id) {
         // update
         const updatedAppt = {
@@ -351,7 +443,6 @@ const Index = () => {
         };
         await appointmentsStorage.add(newAppt);
         console.log('Created appointment:', newAppt);
-        console.log('Appointments storage result:', await appointmentsStorage.getAll());
         setAppointmentDialogOpen(false);
       }
 
@@ -397,7 +488,7 @@ const Index = () => {
   };
 
   const renderNavigationTabs = () => (
-    <TabsList aria-label={t('sidebar.menu')} className="hidden h-auto justify-start gap-0.5 rounded-lg border border-border/60 bg-background/80 p-0.5 shadow-sm md:inline-flex">
+    <TabsList aria-label={t('sidebar.menu')} className="hidden h-8 justify-start gap-0.5 rounded-lg border border-border/60 bg-background/80 p-0.5 shadow-sm md:inline-flex">
       {APP_NAVIGATION.map((item) => {
         const Icon = item.icon;
         return (
@@ -405,7 +496,7 @@ const Index = () => {
             key={item.id}
             value={item.id}
             data-testid={item.testId}
-            className="gap-1.5 rounded-md px-2.5 py-1.5 text-xs hover:bg-muted hover:text-foreground data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none"
+            className="h-full gap-1.5 rounded-md px-2.5 py-0 text-xs hover:bg-muted hover:text-foreground data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none"
           >
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
             {t(item.nameKey)}
@@ -420,55 +511,69 @@ const Index = () => {
       case 'dashboard':
         return (
           <>
-            <MobileAgenda
-              onCreateAppointment={handleCreateAppointment}
-              onAppointmentClick={handleAppointmentClick}
-              refreshTrigger={refreshTrigger}
-              blockedSlots={blockedSlots}
-              onUnblockSlot={handleUnblockSlot}
-              documentationReminderIds={documentation.previousIds}
-            />
-            <div className="hidden md:block">
-              <WeeklyScheduler
-                brandName={brandName}
-                logoDataUrl={brandSettings.logoDataUrl}
-                navigation={renderNavigationTabs()}
+            {isMobile ? <Suspense fallback={<FeatureLoading />}>
+              <MobileAgenda
                 onCreateAppointment={handleCreateAppointment}
+                onFindAvailable={handleOpenFinder}
                 onAppointmentClick={handleAppointmentClick}
                 refreshTrigger={refreshTrigger}
                 blockedSlots={blockedSlots}
                 onUnblockSlot={handleUnblockSlot}
                 documentationReminderIds={documentation.previousIds}
-                onAppointmentsChanged={handleRefresh}
-                documentationBanner={<DocumentationSummary
-                  summaries={overviewError ? [] : documentation.summaries}
-                  latestEnded={overviewError ? null : documentation.latestEnded}
-                  dismissed={dismissedDocumentation}
-                  onDismiss={(key) => setDismissedDocumentation((current) => new Set(current).add(key))}
-                  onReview={handleDocumentationReview}
-                  onAppointmentClick={handleAppointmentClick}
-                />}
               />
-            </div>
+            </Suspense> : (
+                <Suspense fallback={<FeatureLoading />}>
+                  <WeeklyScheduler
+                    onCreateAppointment={handleCreateAppointment}
+                    onAppointmentClick={handleAppointmentClick}
+                    refreshTrigger={refreshTrigger}
+                    blockedSlots={blockedSlots}
+                    onUnblockSlot={handleUnblockSlot}
+                    documentationReminderIds={documentation.previousIds}
+                    onAppointmentsChanged={handleRefresh}
+                    documentationBanner={
+                      <Suspense fallback={null}>
+                        <DocumentationSummary
+                          summaries={overviewError ? [] : todayDocumentation}
+                          latestEnded={overviewError ? null : documentation.latestEnded}
+                          dismissed={dismissedDocumentation}
+                          onDismiss={(key) => setDismissedDocumentation((current) => new Set(current).add(key))}
+                          onReview={handleDocumentationReview}
+                          onAppointmentClick={handleAppointmentClick}
+                        />
+                      </Suspense>
+                    }
+                  />
+                </Suspense>
+            )}
           </>
         );
       case 'patients':
         return (
-          <PatientList
-            navigation={renderNavigationTabs()}
-            onPatientClick={handlePatientClick}
-            onCreatePatient={handleCreatePatient}
-            onPatientDeleted={handleRefresh}
-            refreshTrigger={refreshTrigger}
-          />
+          <Suspense fallback={<FeatureLoading />}>
+            <PatientList
+              onPatientClick={handlePatientClick}
+              onCreatePatient={handleCreatePatient}
+              onPatientDeleted={handleRefresh}
+              refreshTrigger={refreshTrigger}
+            />
+          </Suspense>
         );
       case 'statistics':
-        return <MonthlyStatistics navigation={renderNavigationTabs()} refreshTrigger={refreshTrigger} />;
+        return (
+          <Suspense fallback={<FeatureLoading />}>
+            <MonthlyStatistics refreshTrigger={refreshTrigger} />
+          </Suspense>
+        );
       case 'settings':
-        return <TabbedSettingsPanel navigation={renderNavigationTabs()} onSettingsSaved={(settings) => {
-          setBrandSettings(settings);
-          handleRefresh();
-        }} onPatientsMerged={() => setRefreshTrigger((value) => value + 1)} />;
+        return (
+          <Suspense fallback={<FeatureLoading />}>
+            <TabbedSettingsPanel onSettingsSaved={(settings) => {
+              setBrandSettings(settings);
+              handleRefresh();
+            }} onPatientsMerged={() => setRefreshTrigger((value) => value + 1)} />
+          </Suspense>
+        );
       default:
         return <div>{t('notFound.message')}</div>;
     }
@@ -500,11 +605,6 @@ const Index = () => {
         </SheetContent>
       </Sheet>
       <main className="flex-1 min-w-0 bg-gradient-to-b from-muted/25 via-background to-background p-4 sm:p-6 md:bg-none md:bg-workspace md:px-3 md:py-4">
-        {activeTab !== 'dashboard' && user?.preferences?.desktopSidebarCollapsed === true && (
-          <div className="mb-2 hidden md:block">
-            <SidebarToggle collapsed className="w-8 px-0" />
-          </div>
-        )}
         <header className="mb-5 flex items-center justify-between md:hidden">
           <Button
             type="button"
@@ -530,34 +630,49 @@ const Index = () => {
             <Plus className="h-5 w-5" />
           </Button>
         </header>
-        <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
-          <TabsContent value={activeTab} className="mt-0">{renderContent()}</TabsContent>
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full"
+          data-testid={!isMobile && activeTab === 'dashboard' ? 'scheduler-grid' : undefined}>
+          {!isMobile && (
+            <DashboardHeader brandName={brandName} logoDataUrl={brandSettings.logoDataUrl}
+              navigation={renderNavigationTabs()} onCreateAppointment={handleCreateAppointment}
+              onFindAvailable={handleOpenFinder} />
+          )}
+          <TabsContent value={activeTab} className="mt-0 md:mt-3">{renderContent()}</TabsContent>
         </Tabs>
       </main>
       
       {selectedDocumentationSummary && activeTab === 'dashboard' && (
-        <DocumentationReviewDialog key={selectedDocumentationSummary.day}
-          summary={selectedDocumentationSummary}
-          onClose={() => setDocumentationReviewDay(null)}
-          onSaveNotes={handleDocumentationNotesSave}
-          onAcknowledge={handleDocumentationAcknowledgement}
-        />
+        <Suspense fallback={null}>
+          <DocumentationReviewDialog key={selectedDocumentationSummary.day}
+            summary={selectedDocumentationSummary}
+            onClose={() => setDocumentationReviewDay(null)}
+            onSaveNotes={handleDocumentationNotesSave}
+            onAcknowledge={handleDocumentationAcknowledgement}
+          />
+        </Suspense>
       )}
-      <AppointmentDialog
+      <FindNextAvailable
+        key={findSession}
+        open={findAvailableOpen}
+        onOpenChange={setFindAvailableOpen}
+        onSelect={handleFindAppointment}
+        triggerRef={findTriggerRef}
+      />
+      {(appointmentDialogMounted || appointmentDialogOpen) && <ChunkErrorBoundary key={dialogLoader.attempt} onError={handleDialogLoadFailure}><Suspense fallback={null}><AppointmentDialog
         open={appointmentDialogOpen}
         onOpenChange={(open) => {
           setAppointmentDialogOpen(open);
           if (!open) {
             setSelectedAppointment(null);
             setSelectedDate(undefined);
-            handleRefresh();
+            setSelectedDuration(undefined);
           }
         }}
         selectedDate={selectedDate}
+        initialValues={appointmentInitialValues}
         appointment={selectedAppointment}
-        onAppointmentCreated={handleRefresh}
         onSubmit={handleSaveAppointment}
-        onUpdated={handleRefresh}
+        onPatientCreated={() => setPatientRefreshTrigger((value) => value + 1)}
         onDelete={handleDeleteAppointment}
         onReviewDocumentation={selectedNeedsReview && selectedAppointment ? async () => {
           await handleDocumentationAcknowledgement([selectedAppointment]);
@@ -565,19 +680,23 @@ const Index = () => {
         onBlockSlot={handleBlockSlot}
         refreshTrigger={refreshTrigger}
         saving={savingAppointment}
-      />
+      /></Suspense></ChunkErrorBoundary>}
       
-      <CreatePatientDialog
-        open={patientDialogOpen}
-        onOpenChange={(open) => {
-          setPatientDialogOpen(open);
-          if (!open) setSelectedPatient(null);
-        }}
-        patient={selectedPatient}
-        onPatientCreated={handleRefresh}
-        onPatientUpdated={handleRefresh}
-        onPatientDeleted={handleRefresh}
-      />
+      {patientDialogOpen && (
+        <Suspense fallback={null}>
+          <CreatePatientDialog
+            open
+            onOpenChange={(open) => {
+              setPatientDialogOpen(open);
+              if (!open) setSelectedPatient(null);
+            }}
+            patient={selectedPatient}
+            onPatientCreated={handleRefresh}
+            onPatientUpdated={handleRefresh}
+            onPatientDeleted={handleRefresh}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

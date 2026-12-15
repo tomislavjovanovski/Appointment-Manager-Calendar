@@ -65,8 +65,15 @@ const apiCall = (endpoint: string, options: RequestInit = {}): Promise<any> => {
   const pending = shareRead ? pendingReads.get(endpoint) : undefined;
   if (pending !== undefined) return pending;
   const request = performApiCall(endpoint, options);
-  if (!shareRead) return request;
-  const shared = request.finally(() => { pendingReads.delete(endpoint); });
+  if (!shareRead) {
+    return request.then((result) => {
+      if ((options.method ?? 'GET').toUpperCase() !== 'GET') pendingReads.clear();
+      return result;
+    });
+  }
+  const shared = request.finally(() => {
+    if (pendingReads.get(endpoint) === shared) pendingReads.delete(endpoint);
+  });
   pendingReads.set(endpoint, shared);
   return shared;
 };
@@ -278,8 +285,8 @@ const cacheSettings = (settings: AppointmentSettings) => {
 
 export const settingsStorage = {
   getCached: (): AppointmentSettings | null => cachedSettings,
-  get: async (): Promise<AppointmentSettings> => {
-    if (cachedSettings && Date.now() - settingsCachedAt < 5_000) return cachedSettings;
+  get: async (forceFresh = false): Promise<AppointmentSettings> => {
+    if (!forceFresh && cachedSettings && Date.now() - settingsCachedAt < 5_000) return cachedSettings;
     const revision = settingsRevision;
     const settings = normalizeSettings(await apiCall('/settings'));
     if (revision !== settingsRevision && cachedSettings) return cachedSettings;

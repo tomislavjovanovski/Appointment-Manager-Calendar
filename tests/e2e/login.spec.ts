@@ -393,6 +393,7 @@ test.describe('Login', () => {
     await page.route('**/api/auth/me', (route) => route.fulfill(json({ user: E2E_USER, csrfToken: 't' })));
     await page.goto('/');
     await expect(page.getByTestId('nav-patients').first()).toBeVisible();
+    await expect(page.getByTestId('rs-wrapper')).toBeVisible();
 
     await page.unroute('**/api/auth/me');
     await page.route('**/api/auth/me', (route) => route.fulfill(json({ error: 'Authentication required.' }, 401)));

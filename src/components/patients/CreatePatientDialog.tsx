@@ -15,6 +15,7 @@ import { createEmptyPatientForm, normalizePatientForm, validatePatientForm } fro
 import { PatientDeleteButton } from './PatientDeleteButton';
 import { PatientAppointmentHistory } from './PatientAppointmentHistory';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { PickerLocalization } from '@/components/ui/picker-localization';
 import { format, isValid, parseISO } from 'date-fns';
 
 interface CreatePatientDialogProps {
@@ -278,6 +279,7 @@ export function CreatePatientDialog({
                         <CalendarDays className="h-3.5 w-3.5 text-muted-foreground" />
                         {t('createPatient.dob')}
                       </Label>
+                      <PickerLocalization>
                       <DatePicker
                         format="dd.MM.yyyy"
                         value={formData.dateOfBirth ? parseISO(formData.dateOfBirth) : null}
@@ -301,6 +303,7 @@ export function CreatePatientDialog({
                           dialog: { sx: { zIndex: 2100 } },
                         }}
                       />
+                      </PickerLocalization>
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="address" className="flex h-5 items-center gap-2">

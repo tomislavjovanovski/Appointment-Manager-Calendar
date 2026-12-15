@@ -12,12 +12,13 @@ import { enUS, mk } from 'date-fns/locale';
 import { settingsStorage } from '@/lib/storage';
 import type { AppointmentSettings } from '@/types/appointment';
 import { Button } from '@/components/ui/button';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { normalizeLocale, type AppLocale } from './types';
 import { translate } from './dictionary';
 import { rememberLocale } from './storedLocale';
 import BrandLogo from '@/components/brand/BrandLogo';
 import brand from '@/config/brand.json';
+import { WorkspaceLoading } from '@/components/layout/WorkspaceLoading';
 
 type I18nContextValue = {
   locale: AppLocale;
@@ -74,27 +75,19 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [locale, setLocale, t, dateFnsLocale, initialSettings]
   );
 
+  if (!initialSettings && !settingsError) return <WorkspaceLoading label={t('settings.startupLoading')} />;
   if (!initialSettings) return (
     <main className="flex min-h-screen items-center justify-center bg-background p-6">
       <div className="flex flex-col items-center gap-3" role={settingsError ? 'alert' : 'status'}>
         <BrandLogo variant="horizontal" size={40} />
-        {settingsError ? (
-          <>
-            <p className="text-sm text-destructive">{t('settings.startupFailed')}</p>
-            <Button variant="outline" onClick={() => {
-              setSettingsError(false);
-              setRetry((current) => current + 1);
-            }}>
-              <RefreshCw className="mr-2 h-4 w-4" />
-              {t('settings.retry')}
-            </Button>
-          </>
-        ) : (
-          <>
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-            <p className="text-sm text-muted-foreground">{t('settings.startupLoading')}</p>
-          </>
-        )}
+        <p className="text-sm text-destructive">{t('settings.startupFailed')}</p>
+        <Button variant="outline" onClick={() => {
+          setSettingsError(false);
+          setRetry((current) => current + 1);
+        }}>
+          <RefreshCw className="mr-2 h-4 w-4" />
+          {t('settings.retry')}
+        </Button>
       </div>
     </main>
   );

@@ -772,12 +772,12 @@
     "title": "Synthetic urgent appointment",
     "patientId": "syn-patient-0262",
     "patientName": "Jovan 17 Georgiev",
-    "startTime": "2026-11-03T18:00:00.000Z",
-    "endTime": "2026-11-03T18:30:00.000Z",
+    "startTime": "2026-11-06T17:30:00.000Z",
+    "endTime": "2026-11-06T18:00:00.000Z",
     "duration": 30,
     "type": "urgent",
     "status": "completed",
-    "notes": "Synthetic test record."
+    "notes": "123"
   },
   {
     "id": "syn-appointment-0061",
@@ -1167,7 +1167,7 @@
     "duration": 30,
     "type": "urgent",
     "status": "cancelled",
-    "notes": "Synthetic test record."
+    "notes": ""
   },
   {
     "id": "syn-appointment-0091",
@@ -2064,7 +2064,7 @@
     "duration": 60,
     "type": "procedure",
     "status": "completed",
-    "notes": "Synthetic test record."
+    "notes": ""
   },
   {
     "id": "syn-appointment-0160",
@@ -2085,12 +2085,12 @@
     "title": "Synthetic prosthetics-orthodontics appointment",
     "patientId": "syn-patient-0305",
     "patientName": "Filip 20 Trajkov",
-    "startTime": "2026-11-06T13:30:00.000Z",
-    "endTime": "2026-11-06T14:30:00.000Z",
+    "startTime": "2026-11-06T15:00:00.000Z",
+    "endTime": "2026-11-06T16:00:00.000Z",
     "duration": 60,
     "type": "prosthetics-orthodontics",
     "status": "no-show",
-    "notes": "Synthetic test record."
+    "notes": "123"
   },
   {
     "id": "syn-appointment-0162",
@@ -3156,7 +3156,7 @@
     "duration": 45,
     "type": "procedure",
     "status": "completed",
-    "notes": "Synthetic test record."
+    "notes": ""
   },
   {
     "id": "syn-appointment-0244",
@@ -4508,7 +4508,7 @@
     "duration": 30,
     "type": "prosthetics-orthodontics",
     "status": "completed",
-    "notes": "Synthetic test record."
+    "notes": ""
   },
   {
     "id": "syn-appointment-0348",
@@ -6524,5 +6524,18 @@
     "type": "procedure",
     "status": "scheduled",
     "notes": ""
+  },
+  {
+    "id": "b8bbb7e1-7f9a-4e81-b0d0-4c6e54ab8314",
+    "createdAt": "2026-11-06T16:03:52.252Z",
+    "patientId": "syn-patient-0456",
+    "patientName": "Ivana 30 Kostov",
+    "title": "Процедура",
+    "startTime": "2026-11-06T16:00:00.000Z",
+    "endTime": "2026-11-06T16:30:00.000Z",
+    "duration": 30,
+    "type": "procedure",
+    "status": "scheduled",
+    "notes": "123"
   }
 ]

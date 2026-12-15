@@ -93,6 +93,18 @@ for (const mobile of [false, true]) {
       expect(state.records).toEqual(before);
     });
 
+    test('current appointment updates at its start and end without reloading the calendar', async ({ page }) => {
+      await page.clock.install({ time: at('09:59') });
+      await mockAppointments(page, [appointment('current-boundary', '10:00', { status: 'scheduled' })]);
+      await page.goto('/');
+      const card = cardById(page, 'current-boundary', mobile);
+      await expect(card).toHaveAttribute('data-current', 'false');
+      await page.clock.fastForward('01:00');
+      await expect(card).toHaveAttribute('data-current', 'true');
+      await page.clock.fastForward('30:00');
+      await expect(card).toHaveAttribute('data-current', 'false');
+    });
+
     test('end-of-day modal saves all entered notes without filtering the calendar', async ({ page }) => {
       await page.clock.setFixedTime(at('12:00'));
       const state = await mockAppointments(page, [
@@ -241,23 +253,18 @@ test('returning refetches persisted notes and statuses and recalculates document
   expect(state.updates).toEqual([]);
 });
 
-test('overnight summary belongs to the local start day, waits until its end and can review a past day', async ({ page }) => {
+test('overnight appointments from yesterday do not create reminders after midnight', async ({ page }) => {
   await page.clock.install({ time: at('00:15', '2026-11-07') });
   const overnight = appointment('overnight', '23:30', { duration: 60, endTime: at('00:30', '2026-11-07').toISOString() });
-  await mockAppointments(page, [overnight, appointment('future', '09:00', {}, '2026-11-09')]);
+  const state = await mockAppointments(page, [overnight, appointment('future', '09:00', {}, '2026-11-09')]);
   await page.goto('/');
   await expect(page.getByTestId('scheduler-grid')).toBeVisible();
   await expect(page.getByTestId('documentation-summary')).toHaveCount(0);
   await page.clock.fastForward('15:00');
-  const summary = page.getByTestId('documentation-summary');
-  await expect(summary).toHaveAttribute('data-day', '2026-11-06');
-  await summary.getByTestId('review-documentation').click();
-  await expect(page.getByTestId('documentation-counts')).toContainText('Completed: 1');
-  const row = page.getByTestId('pending-documentation-appointment');
-  await expect(row).toContainText('23:30 – 00:30');
-  await row.getByTestId('documentation-note').fill('Overnight treatment documented');
-  await page.getByTestId('save-documentation-notes').click();
-  await expect(summary).toHaveCount(0);
+  await expect(page.getByTestId('documentation-summary')).toHaveCount(0);
+  await expect(page.getByTestId('latest-documentation-banner')).toHaveCount(0);
+  await expect(cardById(page, 'overnight').getByTestId('previous-documentation-reminder')).toHaveCount(0);
+  expect(state.updates).toEqual([]);
 });
 
 test('documentation-only edits preserve an unchanged overlapping schedule and saved timestamps', async ({ page }) => {
@@ -340,19 +347,41 @@ test('latest-ended dismissal survives navigation without changing clinical data 
   await expect(page.getByTestId('latest-documentation-banner')).toBeHidden();
 });
 
-test('one compact end-of-day banner offers older pending days without stacking notifications', async ({ page }) => {
+test('only today has note reminders; older appointments remain editable', async ({ page }) => {
   await page.clock.setFixedTime(at('12:00'));
-  await mockAppointments(page, [
+  const state = await mockAppointments(page, [
     appointment('today', '09:00'), appointment('yesterday', '09:00', {}, '2026-11-05'),
   ]);
   await page.goto('/');
   const banner = page.getByTestId('documentation-summary');
   await expect(banner).toHaveCount(1);
   await expect(banner).toHaveAttribute('data-day', '2026-11-06');
-  await page.getByRole('combobox', { name: 'Choose a documentation day' }).selectOption('2026-11-05');
+  await expect(page.getByRole('combobox', { name: 'Choose a documentation day' })).toHaveCount(0);
+  await expect(cardById(page, 'yesterday').getByTestId('previous-documentation-reminder')).toHaveCount(0);
   await banner.getByTestId('review-documentation').click();
-  await expect(page.getByRole('dialog')).toContainText('5 Nov 2026');
-  await expect(page.getByTestId('pending-documentation-appointment')).toContainText('yesterday');
+  await expect(page.getByTestId('pending-documentation-appointment')).toHaveCount(1);
+  await expect(page.getByTestId('pending-documentation-appointment')).toContainText('today');
+  await page.getByTestId('close-documentation').click();
+  await cardById(page, 'yesterday').click();
+  await expect(page.getByTestId('review-appointment-reminder')).toHaveCount(0);
+  await page.getByTestId('appointment-notes').fill('Added later');
+  await page.getByTestId('booking-submit-btn').click();
+  await expect(page.getByTestId('booking-dialog')).toBeHidden();
+  expect(state.records[1].notes).toBe('Added later');
+});
+
+test('reminders expire at midnight without losing an open review draft', async ({ page }) => {
+  await page.clock.install({ time: at('23:59') });
+  const state = await mockAppointments(page, [appointment('today', '09:00')]);
+  await page.goto('/');
+  await page.getByTestId('review-documentation').click();
+  await page.getByTestId('documentation-note').fill('Still editing');
+  await page.clock.fastForward('01:00');
+  await expect(page.getByTestId('documentation-summary')).toHaveCount(0);
+  await expect(cardById(page, 'today').getByTestId('previous-documentation-reminder')).toHaveCount(0);
+  await expect(page.getByTestId('documentation-note')).toHaveValue('Still editing');
+  await page.getByTestId('save-documentation-notes').click();
+  await expect.poll(() => state.records[0].notes).toBe('Still editing');
 });
 
 test('scheduled-end reminders appear during empty slots without periodic appointment requests', async ({ page }) => {

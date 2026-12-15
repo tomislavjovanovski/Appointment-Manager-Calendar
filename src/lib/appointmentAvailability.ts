@@ -39,6 +39,20 @@ export function getWorkingTimeSlots(
   return slots;
 }
 
+function occupiedInRange(appointments: Appointment[], start: number, end: number, excludeId: boolean, excludedId?: string) {
+  const occupied: { start: number; end: number }[] = [];
+  for (const appointment of appointments) {
+    if (excludeId && appointment.id === excludedId) continue;
+    const appointmentEnd = new Date(appointment.endTime).getTime();
+    if (appointmentEnd > start) {
+      const appointmentStart = new Date(appointment.startTime).getTime();
+      if (appointmentStart >= end || !Number.isFinite(appointmentStart)) continue;
+      occupied.push({ start: appointmentStart, end: appointmentEnd });
+    }
+  }
+  return occupied;
+}
+
 export function getAvailableStarts(
   day: Date,
   duration: number,
@@ -47,11 +61,16 @@ export function getAvailableStarts(
   excludedId?: string,
 ): Date[] {
   if (![30, 45, 60, 90, 120].includes(duration)) return [];
-  const occupied = appointments.filter((appointment) => appointment.id !== excludedId).map((appointment) => ({
-    start: new Date(appointment.startTime).getTime(),
-    end: new Date(appointment.endTime).getTime(),
+  const slots = getWorkingTimeSlots(day, settings, duration);
+  if (!slots.length) return [];
+  const rangeStart = Math.min(...slots.map((slot) => slot.getTime()));
+  const rangeEnd = Math.max(...slots.map((slot) => {
+    const end = new Date(slot);
+    end.setMinutes(end.getMinutes() + duration);
+    return end.getTime();
   }));
-  return getWorkingTimeSlots(day, settings, duration).filter((start) => {
+  const occupied = occupiedInRange(appointments, rangeStart, rangeEnd, true, excludedId);
+  return slots.filter((start) => {
     const end = new Date(start);
     end.setMinutes(end.getMinutes() + duration);
     return !isBlockedSlot(settings, start, end) &&
@@ -66,12 +85,13 @@ export function getFreeGaps(
   notBefore?: Date,
   minMinutes = 30,
 ): { start: Date; end: Date }[] {
-  const occupied = appointments.map((appointment) => ({
-    start: new Date(appointment.startTime).getTime(),
-    end: new Date(appointment.endTime).getTime(),
-  }));
+  const slots = getWorkingTimeSlots(day, settings);
+  if (!slots.length) return [];
+  const rangeStart = Math.min(...slots.map((slot) => slot.getTime()));
+  const rangeEnd = Math.max(...slots.map((slot) => slot.getTime() + 15 * 60_000));
+  const occupied = occupiedInRange(appointments, rangeStart, rangeEnd, false);
   const gaps: { start: Date; end: Date }[] = [];
-  for (const slot of getWorkingTimeSlots(day, settings)) {
+  for (const slot of slots) {
     const slotEnd = slot.getTime() + 15 * 60_000;
     const isFree = (!notBefore || slot >= notBefore) &&
       !isBlockedSlot(settings, slot, new Date(slotEnd)) &&

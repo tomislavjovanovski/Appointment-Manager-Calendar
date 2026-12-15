@@ -125,7 +125,7 @@ The browser suite uses mocked persisted appointments and a controlled clock in
 `Europe/Skopje`, covering desktop-only gentle banners, mobile pencil indicators
 without banners, end-of-day counts behind review, review filters, note saves,
 return/refetch, session dismissal, persistent review, failed acknowledgement,
-overnight review, scheduled-end reminders during empty slots, and the transition
+today-only reminders across midnight, scheduled-end reminders during empty slots, and the transition
 from an individual banner to one end-of-day summary without polling. Unit tests additionally exercise
 simultaneous starts, gaps, overlaps, legacy records, future exclusions, reminders
 for all statuses (including cancelled/no-show) without automatic completion,

@@ -1,30 +1,39 @@
+import { lazy, Suspense, useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
-import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
-import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFnsV3";
 import { I18nProvider, useI18n } from "@/i18n";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
-import BrandLogo from "@/components/brand/BrandLogo";
-import { Loader2 } from "lucide-react";
+import { WorkspaceLoading } from "@/components/layout/WorkspaceLoading";
 import { translate } from "@/i18n/dictionary";
 import { readRememberedLocale } from "@/i18n/storedLocale";
-import Index from "./pages/Index";
+import { isMobileViewport } from "@/hooks/use-mobile";
 import Login from "./pages/Login";
-import NotFound from "./pages/NotFound";
 import PublicInfoPage from "./pages/PublicInfoPage";
 
-const queryClient = new QueryClient();
+const loadIndex = () => import("./pages/Index");
+const Index = lazy(loadIndex);
+const NotFound = lazy(() => import("./pages/NotFound"));
+
+// The dashboard and its calendar are certain to be needed once a session exists, so their code is requested
+// together, without waiting for the settings response and the dashboard's first render.
+const loadDashboardCode = () => {
+  void loadIndex().catch(() => undefined);
+  void (isMobileViewport()
+    ? import("@/components/dashboard/MobileAgenda")
+    : import("@/components/dashboard/WeeklyScheduler")).catch(() => undefined);
+};
+
+function RouteLoading() {
+  const { t } = useI18n();
+  return <WorkspaceLoading label={t('settings.startupLoading')} />;
+}
 
 function AppRoutes() {
-  const { dateFnsLocale } = useI18n();
   return (
-    <LocalizationProvider dateAdapter={AdapterDateFns} adapterLocale={dateFnsLocale}>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
+    <TooltipProvider>
+      <Toaster />
+      <Suspense fallback={<RouteLoading />}>
         <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/about" element={<PublicInfoPage />} />
@@ -34,8 +43,8 @@ function AppRoutes() {
           <Route path="/contact" element={<PublicInfoPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
-      </TooltipProvider>
-    </LocalizationProvider>
+      </Suspense>
+    </TooltipProvider>
   );
 }
 
@@ -44,6 +53,11 @@ function AuthGate() {
   const { status } = useAuth();
   const location = useLocation();
   const publicInfoPath = ['/about', '/faq', '/privacy', '/terms', '/contact'].includes(location.pathname.replace(/\/$/, ''));
+  const dashboardPath = location.pathname === '/';
+
+  useEffect(() => {
+    if (status === "authenticated" && dashboardPath) loadDashboardCode();
+  }, [status, dashboardPath]);
 
   if (status === "authenticated") {
     return (
@@ -55,28 +69,18 @@ function AuthGate() {
 
   if (status === "loading" && !publicInfoPath) {
     const locale = readRememberedLocale();
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-background p-6" lang={locale}>
-        <div className="flex flex-col items-center gap-3" role="status" aria-live="polite">
-          <BrandLogo variant="horizontal" size={40} />
-          <Loader2 className="h-6 w-6 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">{translate(locale, 'auth.checkingSession')}</p>
-        </div>
-      </main>
-    );
+    return <WorkspaceLoading label={translate(locale, 'auth.checkingSession')} />;
   }
 
   return publicInfoPath ? <PublicInfoPage /> : <Login />;
 }
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <AuthProvider>
-      <BrowserRouter basename={import.meta.env.BASE_URL}>
-        <AuthGate />
-      </BrowserRouter>
-    </AuthProvider>
-  </QueryClientProvider>
+  <AuthProvider>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
+      <AuthGate />
+    </BrowserRouter>
+  </AuthProvider>
 );
 
 export default App;

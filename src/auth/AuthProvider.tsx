@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { AUTH_EXPIRED_EVENT, fetchCurrentUser, login as loginRequest, logout as logoutRequest, saveSidebarPreference, setCsrfToken, type AuthUser } from '@/lib/auth';
 import { resetApiCaches } from '@/lib/storage';
 
@@ -20,7 +19,6 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const queryClient = useQueryClient();
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthUser | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
@@ -35,8 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Never let cached data from one session leak into the next.
   const clearCachedData = useCallback(() => {
     resetApiCaches();
-    queryClient.clear();
-  }, [queryClient]);
+  }, []);
 
   useEffect(() => {
     let active = true;

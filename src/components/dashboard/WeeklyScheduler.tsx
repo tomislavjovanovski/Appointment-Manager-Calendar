@@ -1,12 +1,12 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Scheduler } from '@aldabil/react-scheduler';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { CalendarIcon, ChevronDown, ChevronLeft, ChevronRight, Clock, Pencil, Plus, X } from 'lucide-react';
-import { addDays, addWeeks, endOfWeek, format, isSameDay, startOfWeek } from 'date-fns';
+import { CalendarIcon, ChevronDown, ChevronLeft, ChevronRight, Clock, Pencil, RefreshCw, X } from 'lucide-react';
+import { addWeeks, endOfWeek, format, isSameDay, startOfWeek } from 'date-fns';
 import { Appointment, BlockedSlot, Patient } from '@/types/appointment';
 import { appointmentsStorage, patientsStorage, settingsStorage } from '@/lib/storage';
 import { getDayHours, isBlockedSlot, parseTimeMinutes } from '@/lib/appointmentAvailability';
@@ -15,10 +15,6 @@ import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { useCurrentAppointment } from '@/hooks/use-current-appointment';
 import { getAppointmentTypes, getAppointmentType, appointmentTypeLabel, appointmentBackgroundColor, darkenHexColor } from '@/lib/appointmentTypes';
-import BrandLogo from '@/components/brand/BrandLogo';
-import brand from '@/config/brand.json';
-import { useAuth } from '@/auth/AuthProvider';
-import { SidebarToggle } from '@/components/layout/Sidebar';
 
 const SCHEDULER_ZOOM = 44 / 60;
 
@@ -28,23 +24,18 @@ interface WeeklySchedulerProps {
   refreshTrigger?: number;
   blockedSlots?: BlockedSlot[];
   onUnblockSlot?: (slot: BlockedSlot) => Promise<void>;
-  navigation?: React.ReactNode;
-  brandName?: string;
-  logoDataUrl?: string;
   documentationReminderIds?: ReadonlySet<string>;
   onAppointmentsChanged?: () => void;
   documentationBanner?: React.ReactNode;
 }
 
-export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refreshTrigger = 0, navigation, blockedSlots, onUnblockSlot, brandName, logoDataUrl, documentationReminderIds, onAppointmentsChanged, documentationBanner }: WeeklySchedulerProps) {
+export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refreshTrigger = 0, blockedSlots, onUnblockSlot, documentationReminderIds, onAppointmentsChanged, documentationBanner }: WeeklySchedulerProps) {
   const { toast } = useToast();
-  const { user } = useAuth();
-  const sidebarCollapsed = user?.preferences?.desktopSidebarCollapsed === true;
-  const isCurrentAppointment = useCurrentAppointment();
   const { t, dateFnsLocale, initialSettings } = useI18n();
-  const initialLoadDoneRef = useRef(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const isCurrentAppointment = useCurrentAppointment(appointments);
   const [patients, setPatients] = useState<Patient[] | null>(null);
+  const [patientsFailed, setPatientsFailed] = useState(false);
   const [draggingEventId, setDraggingEventId] = useState<string | null>(null);
   const [settings, setSettings] = useState<any>(settingsStorage.getCached() ?? initialSettings ?? {
     startTime: '08:00',
@@ -52,6 +43,9 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
     timeSlotMinutes: 30
   });
   const [loading, setLoading] = useState(true);
+  const hasLoaded = useRef(false);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (blockedSlots) setSettings((current: any) => ({ ...current, blockedSlots }));
@@ -90,56 +84,42 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
     ).join(' ')}`,
   };
 
-  const getNextWorkingDate = (date: Date) => {
-    for (let offset = 0; offset < 7; offset += 1) {
-      const candidate = addDays(date, offset);
-      if (isWorkingDay(candidate)) {
-        return candidate;
-      }
-    }
-
-    return date;
-  };
-
   useEffect(() => {
     let isMounted = true;
 
     const loadData = async () => {
-      const showFullLoading = !initialLoadDoneRef.current;
+      // The grid does not wait for the patient directory: appointments carry the patient name the server
+      // keeps in sync, and the directory only adds the phone number shown in the appointment tooltip.
+      void patientsStorage.getAll().then((patientsData) => {
+        if (!isMounted) return;
+        setPatients(patientsData);
+        setPatientsFailed(false);
+      }, () => {
+        if (!isMounted) return;
+        setPatients(null);
+        setPatientsFailed(true);
+      });
+
       try {
-        if (showFullLoading) setLoading(true);
-        const [appointmentsData, settingsData, patientsData] = await Promise.all([
-          appointmentsStorage.getAll().catch(() => []),
-          settingsStorage.get().catch(() => settingsStorage.getCached() ?? initialSettings ?? ({
-            startTime: '08:00',
-            endTime: '18:00',
-            timeSlotMinutes: 30
-          })),
-          patientsStorage.getAll().catch(() => null),
+        if (!hasLoaded.current) setLoading(true);
+        const [appointmentsData, settingsData] = await Promise.all([
+          appointmentsStorage.getAll(),
+          settingsStorage.get(true),
         ]);
 
-        console.log('Loaded appointments:', appointmentsData);
-
         if (isMounted) {
+          hasLoaded.current = true;
+          setLoadError(false);
           setAppointments(appointmentsData);
-          setPatients(patientsData);
           setSettings(settingsData);
-          initialLoadDoneRef.current = true;
         }
       } catch (error) {
-        // Avoid console.error noise in offline/test mode (smoke test treats it as a failure).
-        console.warn('Scheduler: failed to load data, using empty defaults.', error);
+        console.warn('Scheduler: failed to load data.', error);
         if (isMounted) {
-          setAppointments([]);
-          setSettings({
-            startTime: '08:00',
-            endTime: '18:00',
-            timeSlotMinutes: 30
-          });
-          initialLoadDoneRef.current = true;
+          setLoadError(true);
         }
       } finally {
-        if (isMounted && showFullLoading) {
+        if (isMounted) {
           setLoading(false);
         }
       }
@@ -150,7 +130,15 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
     return () => {
       isMounted = false;
     };
-  }, [refreshTrigger, initialSettings]);
+  }, [refreshTrigger, initialSettings, retry]);
+
+  const patientsById = useMemo(() => {
+    const result = new Map<string, Patient>();
+    for (const patient of patients ?? []) {
+      if (!result.has(patient.id)) result.set(patient.id, patient);
+    }
+    return result;
+  }, [patients]);
 
   const appointmentEvents = appointments
     .map((apt: any) => {
@@ -191,9 +179,11 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
           typeLabel: typeTranslation,
           appointment: apt,
           // The scheduler keeps its first eventRenderer, so patient data must travel with the event.
-          patient: patients?.find((record) => record.id === apt.patientId),
-          patientsLoaded: patients !== null,
+          patient: patientsById.get(apt.patientId),
+          patientsLoaded: !patientsFailed,
           documentationReminder: documentationReminderIds?.has(apt.id) === true,
+          isCurrent: isCurrentAppointment(apt),
+          isDragging: draggingEventId === apt.id,
         };
       } catch (e) {
         console.warn('Failed to map appointment:', apt, e);
@@ -201,10 +191,6 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
       }
     })
     .filter((e: any) => e !== null);
-
-  const events = appointmentEvents;
-  // The scheduler retains its first renderer; refresh it when reminder membership changes.
-  const reminderRenderKey = [...documentationReminderIds ?? []].sort().join(',');
 
   const dayHourRanges = workingDays.map((weekday) => {
     const hours = getDayHours(currentSettings, weekday);
@@ -227,6 +213,12 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
   const schedulerHeight = 600;
   const rowCount = Math.ceil((visibleEndHour - visibleStartHour) * 60 / step);
   const slotHeight = Math.ceil(Math.max(schedulerHeight / rowCount, 60));
+  // The scheduler keeps its initial grid renderers; remount only when grid configuration changes.
+  const gridConfigKey = JSON.stringify([
+    weekStart.toISOString(), workingDays, currentSettings.startTime, currentSettings.endTime,
+    currentSettings.dailyHours, currentSettings.timeSlotMinutes, blockedSlots,
+    visibleStartHour, visibleEndHour, dateFnsLocale.code,
+  ]);
 
   const handleEventClick = (event: any) => {
     const appointment = event?.appointment ?? event;
@@ -295,11 +287,13 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
     }
   };
 
-  if (loading) {
+  // Appointments store the patient's name, kept in sync by the server, so the grid does not wait for the
+  // directory. A record without a stored name (legacy data) is the only case that needs it to show a name.
+  const needsDirectoryForNames = patients === null && !patientsFailed &&
+    visibleAppointments.some((event) => !String(event.appointment?.patientName ?? '').trim());
+
+  if (loading || needsDirectoryForNames) {
     return (
-      <div className="space-y-6">
-      {sidebarCollapsed && <SidebarToggle collapsed className="w-8 px-0" />}
-      {navigation}
       <Card className="overflow-hidden border-border/80 shadow-soft">
         <CardContent className="flex h-96 flex-col items-center justify-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10">
@@ -308,49 +302,20 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
           <p className="text-sm font-medium text-muted-foreground">{t('dashboard.loadingScheduler')}</p>
         </CardContent>
       </Card>
-      </div>
     );
   }
 
-  return (
-    <div className="space-y-3" data-testid="scheduler-grid">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="space-y-0.5">
-          <div className="flex min-w-0 items-center gap-2">
-            {sidebarCollapsed && <SidebarToggle collapsed className="w-8 shrink-0 px-0" />}
-            {logoDataUrl ? <img src={logoDataUrl} alt="" className="h-8 w-8 rounded-lg object-contain" /> : <BrandLogo variant="icon" size={28} />}
-            <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xl font-semibold tracking-tight text-foreground" title={t('dashboard.workingHours', {
-              start: `${String(Math.floor(earliestStart / 60)).padStart(2, '0')}:${String(earliestStart % 60).padStart(2, '0')}`,
-              end: `${String(Math.floor(latestEnd / 60)).padStart(2, '0')}:${String(latestEnd % 60).padStart(2, '0')}`,
-            })}>
-              {brandName?.trim() && brandName.trim() !== brand.name && (
-                <>
-                  <span>{brandName.trim()}</span>
-                  <span aria-hidden="true" className="font-normal text-muted-foreground">|</span>
-                </>
-              )}
-              <span lang="mk" className="whitespace-nowrap" aria-label={brand.name}>
-                <span className="text-blue-600 dark:text-blue-400">{brand.name.slice(0, 4)}</span><span className="text-blue-950 dark:text-blue-100">{brand.name.slice(4)}</span>
-              </span>
-            </h2>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:pt-0.5">
-          {navigation}
-          <Button
-            data-testid="new-appointment-btn"
-            onClick={() => onCreateAppointment(getNextWorkingDate(new Date()))}
-            className="h-8 rounded-lg px-3 text-xs shadow-sm transition-colors duration-150"
-          >
-            <Plus className="mr-1.5 h-3.5 w-3.5" />
-            {t('dashboard.newAppointment')}
-          </Button>
-        </div>
-      </div>
+  const loadErrorCard = (
+    <Card><CardContent className="flex h-96 flex-col items-center justify-center gap-3" role="alert">
+      <p className="text-sm text-destructive">{t('dashboard.loadFailed')}</p>
+      <Button variant="outline" onClick={() => setRetry((value) => value + 1)}>
+        <RefreshCw className="mr-2 h-4 w-4" />{t('settings.retry')}
+      </Button>
+    </CardContent></Card>
+  );
 
-      {/* Scheduler */}
-      <Card className="overflow-hidden rounded-xl border-border/60 shadow-sm">
+  return (
+      loadError ? loadErrorCard : <Card className="overflow-hidden rounded-xl border-border/60 shadow-sm">
         <CardContent className="p-0">
           <div data-testid="calendar-date-controls" className="flex flex-wrap items-center gap-1 border-b border-border/60 bg-background px-3 py-2">
               <Button
@@ -419,10 +384,10 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
           </div>
           <div className="weekly-scheduler bg-muted/5" style={schedulerStyle}>
             <Scheduler
-              key={`${weekStart.toISOString()}-${refreshTrigger}-${reminderRenderKey}`}
+              key={gridConfigKey}
               view="week"
               height={schedulerHeight}
-              events={events}
+              events={visibleAppointments}
               selectedDate={viewDate}
               navigation={false}
               disableViewNavigator
@@ -457,8 +422,7 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                   );
                 }
 
-                const apt: Appointment | undefined = appointments.find((record) => record.id === String(schedulerEvent?.event_id ?? schedulerEvent?.appointment?.id ?? schedulerEvent?.id))
-                  ?? schedulerEvent?.appointment ?? schedulerEvent;
+                const apt: Appointment | undefined = schedulerEvent?.appointment ?? schedulerEvent;
                 const patient: Patient | undefined = schedulerEvent?.patient;
                 const patientName =
                   (patient ? `${patient.firstName} ${patient.lastName}`.trim() : undefined) ||
@@ -475,8 +439,8 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                 const typeLabel = schedulerEvent?.typeLabel ?? '';
                 const timeLabel = `${format(schedulerEvent.start, 'HH:mm')} – ${format(schedulerEvent.end, 'HH:mm')}`;
                 const bgColor = schedulerEvent?.color || '#3b82f6';
-                const isDragging = draggingEventId === apt?.id;
-                const isCurrent = Boolean(apt && isCurrentAppointment(apt));
+                const isDragging = schedulerEvent.isDragging;
+                const isCurrent = schedulerEvent.isCurrent;
                 
                 return (
                   <div
@@ -714,6 +678,5 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
           </section>
         </CardContent>
       </Card>
-    </div>
   );
 }

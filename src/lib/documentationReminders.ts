@@ -63,7 +63,7 @@ export function deriveDocumentationReminders(appointments: Appointment[], now: n
     for (const { appointment, start, end } of entries) {
       if (start > now) nextBoundary = Math.min(nextBoundary, start);
       if (end > now) nextBoundary = Math.min(nextBoundary, end);
-      if (end <= now && !hasMeaningfulNote(appointment.notes) && !appointment.documentationReviewedAt) {
+      if (day === today && end <= now && !hasMeaningfulNote(appointment.notes) && !appointment.documentationReviewedAt) {
         previousIds.add(appointment.id);
       }
     }
@@ -86,5 +86,5 @@ export function deriveDocumentationReminders(appointments: Appointment[], now: n
     });
   }
   summaries.sort((a, b) => b.day.localeCompare(a.day));
-  return { previousIds, summaries, invalidIds, latestEnded, nextBoundary };
+  return { previousIds, summaries, invalidIds, latestEnded, nextBoundary, today };
 }

@@ -19,6 +19,7 @@ import { normalizeLocale, type AppLocale } from '@/i18n/types';
 import { buildApiUrl } from '@/lib/storage';
 import { authFetch } from '@/lib/auth';
 import { TimePicker } from '@mui/x-date-pickers/TimePicker';
+import { PickerLocalization } from '@/components/ui/picker-localization';
 import { format, isValid, parse } from 'date-fns';
 import { getDayHours } from '@/lib/appointmentAvailability';
 import { cn } from '@/lib/utils';
@@ -38,6 +39,7 @@ function SettingsTimeInput({ id, testId, value, onChange }: Readonly<{
   const [open, setOpen] = useState(false);
 
   return (
+    <PickerLocalization>
     <TimePicker
       ampm={false}
       format="HH:mm"
@@ -72,6 +74,7 @@ function SettingsTimeInput({ id, testId, value, onChange }: Readonly<{
         dialog: { sx: { zIndex: 2100 } },
       }}
     />
+    </PickerLocalization>
   );
 }
 
@@ -92,10 +95,9 @@ type ApiHealthResponse = {
   appointmentsCount: number;
 };
 
-export function TabbedSettingsPanel({ onSettingsSaved, onPatientsMerged, navigation }: Readonly<{
+export function TabbedSettingsPanel({ onSettingsSaved, onPatientsMerged }: Readonly<{
   onSettingsSaved?: (settings: AppointmentSettings) => void;
   onPatientsMerged?: () => void;
-  navigation?: React.ReactNode;
 }>) {
   const { t, setLocale } = useI18n();
   const { user, saveSidebarCollapsed, savingSidebarPreference } = useAuth();
@@ -252,7 +254,6 @@ export function TabbedSettingsPanel({ onSettingsSaved, onPatientsMerged, navigat
 
   return (
     <div className="w-full space-y-4 sm:space-y-6" data-testid="settings-page">
-      <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1">
         <div className="flex items-center gap-2.5">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -261,8 +262,6 @@ export function TabbedSettingsPanel({ onSettingsSaved, onPatientsMerged, navigat
           <h2 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl md:font-bold md:text-heading">{t('settings.title')}</h2>
         </div>
         <p className="hidden max-w-2xl pl-[2.75rem] text-sm leading-relaxed text-muted-foreground sm:block">{t('settings.subtitle')}</p>
-      </div>
-      <div className="ml-auto flex items-center justify-end sm:pt-0.5">{navigation}</div>
       </div>
 
       <Tabs defaultValue="practice" className="space-y-4 sm:space-y-6">

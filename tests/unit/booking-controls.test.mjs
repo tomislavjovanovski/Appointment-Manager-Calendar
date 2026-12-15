@@ -28,11 +28,13 @@ const props = {
 const render = (overrides) => renderToStaticMarkup(React.createElement(FreeStartTimes, { ...props, ...overrides }));
 const buttons = (html) => [...html.matchAll(/<button\b([^>]*)>/g)].map((match) => match[1]);
 
-test('availability is prepared while closed and opening does not restart its request', () => {
-  const effect = source.match(/useEffect\(\(\) => \{\s*let isMounted = true;\s*setAvailabilityLoading\(true\);[\s\S]*?\}, \[refreshTrigger\]\);/);
+test('opening refreshes availability and closing prevents stale responses from updating it', () => {
+  const effect = source.match(/useEffect\(\(\) => \{\s*if \(!open\) return;\s*let isMounted = true;[\s\S]*?\}, \[open, refreshTrigger\]\);/);
   assert.ok(effect);
   assert.ok(effect[0].includes('appointmentsStorage.getAll()'));
-  assert.ok(!effect[0].includes('if (!open)'));
+  assert.ok(effect[0].includes('settingsStorage.get(true)'));
+  assert.ok(effect[0].includes('if (isMounted) setAvailabilityError(true)'));
+  assert.ok(effect[0].includes('return () => { isMounted = false; }'));
 });
 
 test('loading renders every working slot without advertising stale availability', () => {

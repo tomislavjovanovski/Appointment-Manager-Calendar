@@ -51,6 +51,15 @@ test('patient pages search all records, sort before slicing, keep global counts 
     expect((await store.getPatientPage({ page: 999 })).page).toBe(3);
     const unpaged = await store.getPatientDirectory();
     expect(unpaged).toHaveLength(205);
+    const expectedMatches = unpaged.filter((patient: { firstName?: string; lastName?: string }) =>
+      `${patient.firstName ?? ''} ${patient.lastName ?? ''}`.toLowerCase().includes('patient 1'));
+    const matchingPage = await store.getPatientPage({ search: 'patient 1' });
+    expect(matchingPage.patients).toEqual(expectedMatches.slice(0, 100));
+    expect(matchingPage).toMatchObject({
+      total: expectedMatches.length,
+      patientsWithVisits: expectedMatches.filter((patient: { appointmentCount: number }) => patient.appointmentCount > 0).length,
+      totalAppointments: expectedMatches.reduce((sum: number, patient: { appointmentCount: number }) => sum + patient.appointmentCount, 0),
+    });
     await fs.writeFile(options.patientsFile, JSON.stringify(patients.slice(0, 200)));
     expect(await store.getPatientPage({ page: 3 })).toMatchObject({ page: 2, total: 200, totalPages: 2 });
     for (const page of [0, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {

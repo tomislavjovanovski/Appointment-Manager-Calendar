@@ -38,7 +38,9 @@ It is a tool for dental teams, not a patient-facing dentist directory or a clini
 
 **Calendar and appointments**
 - Create appointments for new or existing patients.
+- Clicking a free slot opens booking with that date and start time selected. The core booking dialog is loaded with the dashboard; secondary screens remain lazy-loaded.
 - Edit, delete, and drag appointments to reschedule on desktop.
+- On desktop, the same header keeps navigation, Find next available and New appointment accessible across Calendar, Patients, Statistics and Settings. Add patient stays on the Patients page.
 - Use color-coded categories for consultations, follow-ups, procedures, cleaning/prevention, prosthetics/orthodontics, and urgent interventions.
 - Configure appointment durations: 30, 45, 60, 90, and 120 minutes.
 - Configure calendar intervals: 15, 30, or 60 minutes.
@@ -46,6 +48,8 @@ It is a tool for dental teams, not a patient-facing dentist directory or a clini
 - Set category names, colors, default durations, and a default category.
 - Search existing patients when booking. Unique matches are reused without overwriting patient details; ambiguous matches require selection.
 - Availability guidance considers working days, working hours, existing appointments, and one-off unavailable slots.
+- Find up to the first 10 available appointment times for a selected duration within 60 calendar days, including today. Suggested times are not reserved; availability is checked again when booking.
+- If the schedule cannot load, desktop and mobile show an error and retry action instead of an empty calendar.
 - Documentation reminders: subtle pencil indicators and a gentle desktop-only note prompt beside the calendar dates.
 
 Category changes are reflected in booking, calendars, history, legends, and statistics. Existing category IDs and appointment dates/durations remain unchanged. Unedited built-in names follow the selected language; edited and custom names are shared across both languages. Category deletion is not supported.
@@ -54,13 +58,11 @@ Availability guidance is not an atomic reservation or a complete server-side ove
 
 **Documentation reminders**
 - A note is meaningful when it contains non-whitespace text. Existing notes are never filled or changed automatically.
-- When a later appointment starts on the same local day, an earlier undocumented appointment receives an amber pencil once it is no longer in progress. Simultaneous starts are treated as a group; gaps and overlaps are supported. The active appointment keeps its existing clock and receives no extra reminder.
 - Documentation reminders apply to all statuses: `scheduled`, `completed`, `cancelled`, and `no-show`. Appointments qualify only after their scheduled end; elapsed time never changes a status. Cancellation/no-show notes can be recorded without implying treatment was performed.
 - Both the pencil and desktop **Edit notes** banner become eligible as soon as an appointment's scheduled time ends, including during empty slots. The banner targets the most recent eligible missing note, falling back to earlier appointments when newer notes are saved or reviewed.
 - After the day's last scheduled appointment ends, the end-of-day **Review notes** banner replaces the individual prompt; pencils remain available on ended appointments.
-- At day's end the banner offers **Review notes** instead. It waits until every appointment for that day has ended, including cancelled and no-show appointments.
-- Days use the device/browser's local timezone, consistent with the calendar. An overnight appointment belongs to its local start day, and that day's summary waits until its actual end, even after midnight.
-- **Review notes** opens a modal styled like the appointment form, without navigating or filtering the calendar. It shows the selected day's total, explicitly completed, with-notes and without-notes counts. Each undocumented appointment has its date, patient, type and status on the left (40%) and a two-line notes field on the right (60%). **Save all notes** saves non-blank entries together; existing notes, blank fields, statuses and scheduled times are unchanged. Saved rows leave the pending list; failed and unsaved entries retain their drafts for retry. Multiple unresolved days are selectable from the single banner. A status change alone does not resolve a missing note.
+- Reminders are limited to appointments starting today in the device/browser's local timezone. They stop at midnight, including for overnight appointments that started the previous day. Older appointments remain available for manual editing.
+- **Review notes** opens a modal styled like the appointment form, without navigating or filtering the calendar. It shows today's total, explicitly completed, with-notes and without-notes counts. Each undocumented appointment has its date, patient, type and status on the left (40%) and a two-line notes field on the right (60%). **Save all notes** saves non-blank entries together; existing notes, blank fields, statuses and scheduled times are unchanged. Saved rows leave the pending list; failed and unsaved entries retain their drafts for retry. A status change alone does not resolve a missing note.
 - **Dismiss** hides the latest-appointment prompt, or quiets the end-of-day banner for the current application session, without writing appointment data. Its review action remains accessible. **Mark reminder reviewed** persists an optional `documentationReviewedAt` timestamp separately from notes and status. Reviewed appointments still count as undocumented until notes are saved.
 - Mobile keeps subtle pencil indicators only; no banner or end-of-day notification is shown.
 - Desktop banners use a light orange background for individual note prompts and a stronger orange background for end-of-day review. Dismissed/reviewed end-of-day reminders stay muted, with their review action accessible.

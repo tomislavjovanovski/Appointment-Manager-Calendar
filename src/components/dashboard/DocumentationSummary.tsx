@@ -22,11 +22,8 @@ interface Props {
 
 export function DocumentationSummary({ summaries, latestEnded, dismissed, onDismiss, onReview, onAppointmentClick }: Props) {
   const { t, dateFnsLocale } = useI18n();
-  const [selectedDay, setSelectedDay] = useState('');
-  const pendingDays = summaries.filter((summary) => summary.withoutNotes > 0);
-  const summary = pendingDays.find((day) => day.day === selectedDay) ?? pendingDays[0];
+  const summary = summaries.find((day) => day.withoutNotes > 0);
   const latestDay = latestEnded ? format(new Date(appointmentTimes(latestEnded).start), 'yyyy-MM-dd') : null;
-  // Today's gentle prompt takes precedence over unresolved older days during working hours.
   const showLatest = latestEnded && !summaries.some((day) => day.day === latestDay) &&
     !dismissed.has(`appointment:${latestEnded.id}`);
   if (!showLatest && !summary) return null;
@@ -52,14 +49,6 @@ export function DocumentationSummary({ summaries, latestEnded, dismissed, onDism
             date: format(localDayDate(summary.day), 'd MMM', { locale: dateFnsLocale }),
           })}
       </p>
-      {!showLatest && pendingDays.length > 1 && (
-        <select aria-label={t('documentation.chooseDay')} className="rounded border bg-background px-1 py-1 text-xs text-foreground"
-          value={summary.day} onChange={(event) => setSelectedDay(event.target.value)}>
-          {pendingDays.map((day) => <option key={day.day} value={day.day}>
-            {format(localDayDate(day.day), 'd MMM', { locale: dateFnsLocale })}
-          </option>)}
-        </select>
-      )}
       <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs font-semibold hover:bg-black/5 hover:text-inherit dark:hover:bg-white/10"
         data-testid={showLatest ? 'edit-latest-documentation' : 'review-documentation'}
         onClick={() => showLatest ? onAppointmentClick(latestEnded) : onReview(summary.day)}>

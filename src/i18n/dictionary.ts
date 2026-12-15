@@ -2,6 +2,16 @@ import { DEFAULT_LOCALE, type AppLocale } from './types';
 import brand from '@/config/brand.json';
 
 const en: Record<string, string> = {
+  'dashboard.loadFailed': 'Unable to load the schedule. Please try again.',
+  'appointment.loadFailed': 'Unable to open the appointment form. Check your connection and reload the page.',
+  'availability.find': 'Find next available',
+  'availability.description': 'Available times update automatically for the selected duration, within the next {{days}} days including today.',
+  'availability.duration': 'Appointment duration',
+  'availability.searching': 'Searching...',
+  'availability.failed': 'Unable to search availability. Please try again.',
+  'availability.empty': 'No matching time found in the next {{days}} days, including today.',
+  'availability.results': 'Available times: {{count}} (up to 10)',
+  'availability.notReserved': 'Select a time to book. Times are not reserved; availability is checked again when booking.',
   'documentation.title': 'Appointment documentation',
   'documentation.bulkDescription': 'Add notes for appointments without documentation, then save them together. Blank fields are left unchanged.',
   'documentation.saveNotes': 'Save all notes',
@@ -10,7 +20,6 @@ const en: Record<string, string> = {
   'documentation.gentleSummary': '{{date}}: {{count}} appointments could use a note.',
   'documentation.editNotes': 'Edit notes',
   'documentation.reviewShort': 'Review notes',
-  'documentation.chooseDay': 'Choose a documentation day',
   'documentation.missing': 'Documentation needed',
   'documentation.pending': '{{count}} appointments still need documentation for {{date}}.',
   'documentation.counts': 'Appointments: {{total}} · Completed: {{completed}} · With notes: {{withNotes}} · Without notes: {{withoutNotes}}',
@@ -795,6 +804,16 @@ const en: Record<string, string> = {
 };
 
 const mk: Record<string, string> = {
+  'dashboard.loadFailed': 'Не може да се вчита календарот. Обидете се повторно.',
+  'appointment.loadFailed': 'Формата за термин не може да се отвори. Проверете ја врската и повторно вчитајте ја страницата.',
+  'availability.find': 'Најди слободен термин',
+  'availability.description': 'Слободните термини се ажурираат автоматски според избраното времетраење, за следните {{days}} дена вклучувајќи го и денес.',
+  'availability.duration': 'Времетраење на терминот',
+  'availability.searching': 'Се пребарува...',
+  'availability.failed': 'Не може да се пребара достапноста. Обидете се повторно.',
+  'availability.empty': 'Нема соодветен термин во следните {{days}} дена, вклучувајќи го и денес.',
+  'availability.results': 'Слободни термини: {{count}} (најмногу 10)',
+  'availability.notReserved': 'Изберете термин за закажување. Термините не се резервирани; достапноста се проверува повторно при закажување.',
   'documentation.title': 'Документација на термини',
   'documentation.bulkDescription': 'Додадете белешки за термините без документација и зачувајте ги заедно. Празните полиња остануваат непроменети.',
   'documentation.saveNotes': 'Зачувај ги сите белешки',
@@ -803,7 +822,6 @@ const mk: Record<string, string> = {
   'documentation.gentleSummary': '{{date}}: можете да додадете белешки за {{count}} термини.',
   'documentation.editNotes': 'Уреди белешки',
   'documentation.reviewShort': 'Прегледај белешки',
-  'documentation.chooseDay': 'Избери ден за документација',
   'documentation.missing': 'Потребна е документација',
   'documentation.pending': '{{count}} термини сè уште треба да се документираат за {{date}}.',
   'documentation.counts': 'Термини: {{total}} · Завршени: {{completed}} · Со белешки: {{withNotes}} · Без белешки: {{withoutNotes}}',

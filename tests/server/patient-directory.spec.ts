@@ -4,6 +4,82 @@ import os from 'os';
 import path from 'path';
 import { createDataStore } from '../../server/dataStore.js';
 
+for (const source of ['another datastore', 'external file replacement']) {
+  test(`reads latest records after ${source} and preserves them on the next write`, async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clinic-data-freshness-'));
+    const options = {
+      dataDir: dir,
+      patientsFile: path.join(dir, 'patients.json'),
+      appointmentsFile: path.join(dir, 'appointments.json'),
+      settingsFile: path.join(dir, 'settings.json'),
+      googleTokensFile: path.join(dir, 'google-tokens.json'),
+    };
+    const writer = createDataStore(options);
+    const reader = createDataStore(options);
+    try {
+      await writer.initialize();
+      const patient = await writer.createPatient({ firstName: 'Original', lastName: 'Patient' });
+      const appointment = await writer.createAppointment({
+        patientId: patient.id, title: 'Test booking', type: 'procedure', duration: 30,
+        startTime: '2026-10-26T09:00:00Z', endTime: '2026-10-26T09:30:00Z',
+      });
+      await writer.updateSettings({ practiceName: 'Original practice' });
+      await reader.initialize();
+      await reader.getPatients();
+      await reader.getAppointments();
+      await reader.getSettings();
+
+      if (source === 'another datastore') {
+        await writer.updatePatient(patient.id, { firstName: 'Updated' });
+        await writer.updateAppointment(appointment.id, { notes: 'Updated note' });
+        await writer.updateSettings({ practiceName: 'Updated practice' });
+      } else {
+        for (const [file, value] of [
+          [options.patientsFile, [{ ...patient, firstName: 'Updated' }]],
+          [options.appointmentsFile, [{ ...appointment, notes: 'Updated note' }]],
+          [options.settingsFile, { ...await writer.getSettings(), practiceName: 'Updated practice' }],
+        ] as const) {
+          await fs.writeFile(`${file}.replacement`, JSON.stringify(value));
+          await fs.rename(`${file}.replacement`, file);
+        }
+      }
+
+      expect.soft(await reader.getPatients()).toMatchObject([{ id: patient.id, firstName: 'Updated' }]);
+      expect.soft(await reader.getAppointments()).toMatchObject([{ id: appointment.id, notes: 'Updated note' }]);
+      expect.soft((await reader.getSettings()).practiceName).toBe('Updated practice');
+      const added = await reader.createPatient({ firstName: 'New', lastName: 'Patient' });
+      expect(JSON.parse(await fs.readFile(options.patientsFile, 'utf8'))).toMatchObject([
+        { id: patient.id, firstName: 'Updated' }, { id: added.id, firstName: 'New' },
+      ]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('cached reads detect same-size in-place changes and return independent copies', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clinic-cache-freshness-'));
+  const patientsFile = path.join(dir, 'patients.json');
+  const store = createDataStore({
+    dataDir: dir, patientsFile, appointmentsFile: path.join(dir, 'appointments.json'),
+    settingsFile: path.join(dir, 'settings.json'), googleTokensFile: path.join(dir, 'tokens.json'),
+  });
+  try {
+    await store.initialize();
+    const patient = await store.createPatient({ firstName: 'Original', lastName: 'Patient' });
+    const first = await store.getPatients();
+    first[0].firstName = 'Changed locally';
+    expect((await store.getPatients())[0].firstName).toBe('Original');
+    const content = await fs.readFile(patientsFile, 'utf8');
+    const replacement = content.replace('"Original"', '"Replaced"');
+    expect(replacement.length).toBe(content.length);
+    await fs.writeFile(patientsFile, replacement);
+    expect(await store.getPatients()).toMatchObject([{ id: patient.id, firstName: 'Replaced' }]);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('patient directory returns activity summaries and deleting a patient removes its JSON records', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clinic-patient-directory-'));
   const store = createDataStore({

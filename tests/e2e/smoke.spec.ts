@@ -298,7 +298,9 @@ test.describe('Smoke — Application Loads', () => {
     expect(jsErrors).toHaveLength(0);
   });
 
-  test('all main navigation items are reachable', async ({ pageWithPatients: page }) => {
+  test('all main navigation items are reachable without replacing the desktop header', async ({ pageWithPatients: page }) => {
+    const header = page.getByTestId('dashboard-header');
+    await header.evaluate((element) => element.setAttribute('data-test-stable', 'original'));
     const navItems = [
       { testId: 'nav-scheduler', pageTestId: 'scheduler-grid' },
       { testId: 'nav-patients', pageTestId: 'patients-page' },
@@ -309,6 +311,19 @@ test.describe('Smoke — Application Loads', () => {
     for (const { testId, pageTestId } of navItems) {
       await page.getByTestId(testId).click();
       await expect(page.getByTestId(pageTestId)).toBeVisible();
+      await expect(header).toHaveAttribute('data-test-stable', 'original');
+      await expect(header.getByTestId('find-available-btn')).toBeVisible();
+      await expect(header.getByTestId('new-appointment-btn')).toBeVisible();
+      const heights = await header.locator('[role="tablist"], [data-testid="find-available-btn"], [data-testid="new-appointment-btn"]')
+        .evaluateAll((controls) => controls.map((control) => control.getBoundingClientRect().height));
+      expect(heights).toEqual([32, 32, 32]);
+      if (pageTestId === 'patients-page') {
+        await expect(page.getByTestId('add-patient-btn')).toBeVisible();
+        await header.getByTestId('new-appointment-btn').click();
+        await expect(page.getByTestId('booking-dialog')).toBeVisible();
+        await page.getByTestId('cancel-booking-btn').click();
+        await expect(page.getByTestId('patients-page')).toBeVisible();
+      }
     }
   });
 
@@ -401,7 +416,8 @@ test.describe('Smoke — Application Loads', () => {
           closedWidth: closed.getBoundingClientRect().width,
         };
       });
-      expect(Math.abs(sizes.rowHeight - (width < 1280 ? 40 : 44))).toBeLessThan(1);
+      // The content-box grid border can round up to one physical pixel at fractional zoom.
+      expect(Math.abs(sizes.rowHeight - (width < 1280 ? 40 : 44))).toBeLessThanOrEqual(1);
       expect(Math.abs(sizes.closedWidth - sizes.workingWidth * (width < 1280 ? 0.5 : 1))).toBeLessThan(2);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }

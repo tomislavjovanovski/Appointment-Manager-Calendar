@@ -23,10 +23,9 @@ interface PatientListProps {
   onCreatePatient: () => void;
   onPatientDeleted: () => void;
   refreshTrigger?: number;
-  navigation?: React.ReactNode;
 }
 
-export function PatientList({ onPatientClick, onCreatePatient, onPatientDeleted, refreshTrigger, navigation }: PatientListProps) {
+export function PatientList({ onPatientClick, onCreatePatient, onPatientDeleted, refreshTrigger }: PatientListProps) {
   const { t, dateFnsLocale } = useI18n();
   const [result, setResult] = useState<PatientPage | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -97,7 +96,6 @@ export function PatientList({ onPatientClick, onCreatePatient, onPatientDeleted,
           <p className="hidden max-w-xl pl-[2.75rem] text-sm leading-relaxed text-muted-foreground sm:block">{t('patients.subtitle')}</p>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2 sm:pt-0.5">
-        {navigation}
         <Button 
           data-testid="add-patient-btn"
           onClick={onCreatePatient}

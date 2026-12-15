@@ -1,5 +1,36 @@
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import cors from 'cors';
 import express from 'express';
+
+const gzipAsync = promisify(gzip);
+const COMPRESSION_MIN_LENGTH = 1024;
+
+// The appointment and patient lists are the largest transfers in the application and the host does not
+// compress API responses. JSON is gzipped off the event loop, only for clients whose Accept-Encoding allows
+// it. Responses are Cache-Control: no-store and bodies are unchanged; Vary keeps shared caches correct.
+const compressJson = (req, res, next) => {
+  res.vary('Accept-Encoding');
+  if (!req.acceptsEncodings('gzip')) return next();
+
+  const sendJson = res.json.bind(res);
+  res.json = (body) => {
+    const text = JSON.stringify(body);
+    if (text === undefined || text.length < COMPRESSION_MIN_LENGTH || res.getHeader('Content-Encoding')) {
+      return sendJson(body);
+    }
+    gzipAsync(text, { level: 4 })
+      .then((compressed) => {
+        if (res.headersSent) return;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.send(compressed);
+      })
+      .catch(next);
+    return res;
+  };
+  next();
+};
 
 const asyncRoute = (handler) => (req, res, next) => {
   Promise.resolve(handler(req, res, next)).catch(next);
@@ -34,6 +65,7 @@ export function createApp({ dataStore, dataDir, auth }) {
   app.disable('x-powered-by');
 
   app.use('/api', cors(createCorsOptions(auth.config)));
+  app.use('/api', compressJson);
 
   // Public, lightweight liveness check: no file reads, no data, no paths.
   app.get('/api/health', (_req, res) => {

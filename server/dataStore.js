@@ -129,6 +129,7 @@ export function createDataStore({
   googleTokensFile,
 }) {
   const writeLocks = new Map();
+  const fileCache = new Map();
 
   const ensureDataDir = async () => {
     await fs.mkdir(dataDir, { recursive: true });
@@ -158,19 +159,24 @@ export function createDataStore({
       // Ignore backup failures and still try to restore a valid file.
     }
     await fs.writeFile(filePath, JSON.stringify(defaultValue, null, 2), 'utf8');
+    fileCache.delete(filePath);
     console.error(`Recovered corrupt JSON file at ${filePath}`, error);
     return clone(defaultValue);
   };
 
   const readJsonFile = async (filePath, defaultValue) => {
     await ensureJsonFile(filePath, defaultValue);
-
     try {
       const raw = await fs.readFile(filePath, 'utf8');
+      const cached = fileCache.get(filePath);
+      if (cached?.raw === raw) return clone(cached.value);
       if (!raw.trim()) {
+        fileCache.set(filePath, { raw, value: clone(defaultValue) });
         return clone(defaultValue);
       }
-      return JSON.parse(raw);
+      const value = JSON.parse(raw);
+      fileCache.set(filePath, { raw, value: clone(value) });
+      return clone(value);
     } catch (error) {
       if (error instanceof SyntaxError) {
         return recoverCorruptFile(filePath, defaultValue, error);
@@ -187,6 +193,7 @@ export function createDataStore({
   };
 
   const writeJsonFile = async (filePath, value) => {
+    fileCache.delete(filePath);
     await queueWrite(filePath, async () => {
       await ensureDataDir();
       const tempFile = path.join(
@@ -195,6 +202,7 @@ export function createDataStore({
       );
       await fs.writeFile(tempFile, JSON.stringify(value, null, 2), 'utf8');
       await fs.rename(tempFile, filePath);
+      fileCache.delete(filePath);
     });
   };
 
@@ -288,12 +296,44 @@ export function createDataStore({
     };
   };
 
+  const sortByLastAppointment = (first, second) => {
+    const firstTime = first.lastAppointmentAt === null ? -Infinity : Date.parse(first.lastAppointmentAt);
+    const secondTime = second.lastAppointmentAt === null ? -Infinity : Date.parse(second.lastAppointmentAt);
+    if (firstTime === secondTime) return 0;
+    return secondTime > firstTime ? 1 : -1;
+  };
+
+  const getPatientActivity = async () => {
+    const [patients, appointments] = await Promise.all([readPatients(), readAppointments()]);
+    const activity = new Map();
+    for (const appointment of appointments) {
+      const summary = activity.get(appointment.patientId) ?? { appointmentCount: 0, lastAppointmentAt: null };
+      summary.appointmentCount += 1;
+      const date = appointment.startTime ?? appointment.date;
+      const timestamp = Date.parse(date);
+      if (Number.isFinite(timestamp) &&
+          (summary.lastAppointmentAt === null || timestamp > Date.parse(summary.lastAppointmentAt))) {
+        summary.lastAppointmentAt = date;
+      }
+      activity.set(appointment.patientId, summary);
+    }
+    return patients.map((patient) => ({
+      ...patient,
+      ...(activity.get(patient.id) ?? { appointmentCount: 0, lastAppointmentAt: null }),
+    }));
+  };
+
   const store = {
     async initialize() {
       await Promise.all([
         ensureJsonFile(patientsFile, []),
         ensureJsonFile(appointmentsFile, []),
         ensureJsonFile(settingsFile, DEFAULT_SETTINGS),
+      ]);
+      await Promise.all([
+        readPatients(),
+        readAppointments(),
+        readSettings(),
       ]);
       await recoverPatientMerge();
     },
@@ -303,28 +343,7 @@ export function createDataStore({
     },
 
     async getPatientDirectory() {
-      const [patients, appointments] = await Promise.all([readPatients(), readAppointments()]);
-      const activity = new Map();
-      for (const appointment of appointments) {
-        const summary = activity.get(appointment.patientId) ?? { appointmentCount: 0, lastAppointmentAt: null };
-        summary.appointmentCount += 1;
-        const date = appointment.startTime ?? appointment.date;
-        const timestamp = Date.parse(date);
-        if (Number.isFinite(timestamp) &&
-            (summary.lastAppointmentAt === null || timestamp > Date.parse(summary.lastAppointmentAt))) {
-          summary.lastAppointmentAt = date;
-        }
-        activity.set(appointment.patientId, summary);
-      }
-      return patients.map((patient) => ({
-        ...patient,
-        ...(activity.get(patient.id) ?? { appointmentCount: 0, lastAppointmentAt: null }),
-      })).sort((first, second) => {
-        const firstTime = first.lastAppointmentAt === null ? -Infinity : Date.parse(first.lastAppointmentAt);
-        const secondTime = second.lastAppointmentAt === null ? -Infinity : Date.parse(second.lastAppointmentAt);
-        if (firstTime === secondTime) return 0;
-        return secondTime > firstTime ? 1 : -1;
-      });
+      return (await getPatientActivity()).sort(sortByLastAppointment);
     },
 
     async getPatientPage({ page = 1, search = '' } = {}) {
@@ -334,11 +353,12 @@ export function createDataStore({
         throw error;
       }
       const query = search.trim().toLowerCase();
-      const directory = await store.getPatientDirectory();
+      const directory = await getPatientActivity();
       const matches = query ? directory.filter((patient) =>
         [`${patient.firstName ?? ''} ${patient.lastName ?? ''}`, patient.email, patient.phone, patient.embg]
           .some((value) => String(value ?? '').toLowerCase().includes(query))
       ) : directory;
+      matches.sort(sortByLastAppointment);
       const pageSize = 100;
       const total = matches.length;
       const totalPages = Math.max(1, Math.ceil(total / pageSize));

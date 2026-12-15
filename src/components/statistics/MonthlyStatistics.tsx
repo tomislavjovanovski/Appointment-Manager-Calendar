@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { addMonths, format, isSameMonth, startOfMonth, subMonths } from 'date-fns';
 import {
   ArrowDownRight, ArrowUpRight, BarChart3, CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Clock,
@@ -14,7 +14,6 @@ import { cn } from '@/lib/utils';
 import type { Appointment, AppointmentSettings } from '@/types/appointment';
 
 interface MonthlyStatisticsProps {
-  navigation?: ReactNode;
   refreshTrigger?: number;
 }
 
@@ -53,7 +52,7 @@ function Change({ current, previous, format, previousLabel, testId, suffix }: Re
   );
 }
 
-export function MonthlyStatistics({ navigation, refreshTrigger = 0 }: Readonly<MonthlyStatisticsProps>) {
+export function MonthlyStatistics({ refreshTrigger = 0 }: Readonly<MonthlyStatisticsProps>) {
   const { t, dateFnsLocale, initialSettings } = useI18n();
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -140,7 +139,6 @@ export function MonthlyStatistics({ navigation, refreshTrigger = 0 }: Readonly<M
           </div>
           <p className="hidden max-w-xl pl-[2.75rem] text-sm leading-relaxed text-muted-foreground sm:block">{t('statistics.subtitle')}</p>
         </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 sm:pt-0.5">{navigation}</div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

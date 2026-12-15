@@ -1,6 +1,6 @@
-import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, addWeeks, differenceInCalendarDays, format, isBefore, isSameDay, startOfDay, startOfWeek } from 'date-fns';
-import { Camera, ChevronLeft, ChevronRight, Clock3, Pencil, Phone, Plus, UserRound, X } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, Clock3, Pencil, Phone, Plus, RefreshCw, UserRound, X } from 'lucide-react';
 import { Appointment, AppointmentSettings, BlockedSlot, Patient } from '@/types/appointment';
 import { appointmentsStorage, patientsStorage, settingsStorage } from '@/lib/storage';
 import { getFreeGaps, splitIntoSlots } from '@/lib/appointmentAvailability';
@@ -11,10 +11,13 @@ import { useI18n } from '@/i18n';
 import { useCurrentAppointment } from '@/hooks/use-current-appointment';
 import { getAppointmentType, appointmentTypeLabel, appointmentBackgroundColor, darkenHexColor } from '@/lib/appointmentTypes';
 import { createScheduleSnapshot, SnapshotItem } from '@/lib/scheduleSnapshot';
-import { SnapshotDialog } from './SnapshotDialog';
+import { FindNextAvailableButton } from './FindNextAvailable';
+
+const SnapshotDialog = lazy(() => import('./SnapshotDialog').then((module) => ({ default: module.SnapshotDialog })));
 
 interface MobileAgendaProps {
   onCreateAppointment: (date: Date) => void;
+  onFindAvailable: (trigger: HTMLButtonElement) => void;
   onAppointmentClick: (appointment: Appointment) => void;
   refreshTrigger?: number;
   blockedSlots?: BlockedSlot[];
@@ -22,17 +25,20 @@ interface MobileAgendaProps {
   documentationReminderIds?: ReadonlySet<string>;
 }
 
-export function MobileAgenda({ onCreateAppointment, onAppointmentClick, refreshTrigger = 0, blockedSlots, onUnblockSlot, documentationReminderIds }: MobileAgendaProps) {
+export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointmentClick, refreshTrigger = 0, blockedSlots, onUnblockSlot, documentationReminderIds }: MobileAgendaProps) {
   const { dateFnsLocale, t, initialSettings } = useI18n();
-  const isCurrentAppointment = useCurrentAppointment();
   const [settings, setSettings] = useState<AppointmentSettings | null>(() => settingsStorage.getCached() ?? initialSettings);
   const today = useMemo(() => startOfDay(new Date()), []);
   const [selectedDate, setSelectedDate] = useState(today);
   const [weekStart, setWeekStart] = useState(() => startOfWeek(today, { weekStartsOn: 1 }));
   const initialDateAdjustedRef = useRef(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const isCurrentAppointment = useCurrentAppointment(appointments);
   const [patients, setPatients] = useState<Patient[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const hasLoaded = useRef(false);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [agendaStart, setAgendaStart] = useState(today);
   const [dayCount, setDayCount] = useState(() => 7 - differenceInCalendarDays(today, startOfWeek(today, { weekStartsOn: 1 })));
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -61,20 +67,24 @@ export function MobileAgenda({ onCreateAppointment, onAppointmentClick, refreshT
   useEffect(() => {
     let isMounted = true;
 
+    if (!hasLoaded.current) setLoading(true);
     Promise.all([
       appointmentsStorage.getAll(),
       patientsStorage.getAll().catch(() => null),
-      settingsStorage.get().catch(() => null),
+      settingsStorage.get(true),
     ])
       .then(([data, patientRecords, settingsData]) => {
         if (isMounted) {
+          hasLoaded.current = true;
+          setLoadError(false);
           setAppointments(data);
           setPatients(patientRecords);
           if (settingsData) setSettings(settingsData);
         }
       })
-      .catch(() => {
-        if (isMounted) setAppointments([]);
+      .catch((error) => {
+        console.warn('Mobile agenda: failed to load data.', error);
+        if (isMounted) setLoadError(true);
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -83,7 +93,7 @@ export function MobileAgenda({ onCreateAppointment, onAppointmentClick, refreshT
     return () => {
       isMounted = false;
     };
-  }, [refreshTrigger]);
+  }, [refreshTrigger, retry]);
 
   const workingDays = currentSettings?.workingDays;
   const visibleDates = useMemo(() => {
@@ -284,9 +294,27 @@ export function MobileAgenda({ onCreateAppointment, onAppointmentClick, refreshT
     return () => observer.disconnect();
   }, [loading, agendaDates]);
 
+  if (loadError) {
+    return (
+      <section className="md:hidden" data-testid="mobile-agenda">
+        <Card><CardContent className="flex flex-col items-center gap-3 p-6 text-center" role="alert">
+          <p className="text-sm text-destructive">{t('dashboard.loadFailed')}</p>
+          <Button variant="outline" onClick={() => setRetry((value) => value + 1)}>
+            <RefreshCw className="mr-2 h-4 w-4" />{t('settings.retry')}
+          </Button>
+        </CardContent></Card>
+      </section>
+    );
+  }
+
   return (
     <section className="space-y-3 md:hidden" data-testid="mobile-agenda">
-      <SnapshotDialog snapshot={snapshot} onClose={() => setSnapshot(null)} />
+      {snapshot && (
+        <Suspense fallback={null}>
+          <SnapshotDialog snapshot={snapshot} onClose={() => setSnapshot(null)} />
+        </Suspense>
+      )}
+      {!loading && <FindNextAvailableButton onClick={onFindAvailable} />}
       <div ref={controlsRef} className="sticky top-0 z-30 space-y-1 bg-background py-2" data-testid="mobile-agenda-controls">
       <div className="flex items-stretch gap-1.5 rounded-2xl border border-border/70 bg-gradient-to-br from-primary/10 via-background to-background px-1.5 py-2.5 shadow-soft">
         <Button type="button" variant="outline" size="icon" aria-label={t('dashboard.previousWeek')} onClick={() => changeWeek(-1)} className="h-auto w-8 shrink-0 self-stretch rounded-xl bg-background/75 shadow-sm">

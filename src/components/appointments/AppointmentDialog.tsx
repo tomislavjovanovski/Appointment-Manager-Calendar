@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { CalendarDays, Check, Clock3, ClipboardList, FileText, History, X } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PickerLocalization } from "@/components/ui/picker-localization";
 import { PatientAppointmentHistory } from "@/components/patients/PatientAppointmentHistory";
 import { appointmentsStorage, patientsStorage, settingsStorage } from "@/lib/storage";
 import { getAvailableStarts, getAvailableStartDurations, getWorkingTimeSlots } from "@/lib/appointmentAvailability";
@@ -206,6 +207,7 @@ type Props = {
   // added compatibility props
   selectedDate?: Date | null;
   onAppointmentCreated?: (data: AppointmentDialogSubmitData) => void;
+  onPatientCreated?: () => void;
   onUpdated?: (data: AppointmentDialogSubmitData) => void;
   onDelete?: () => Promise<void> | void;
   onReviewDocumentation?: () => Promise<void>;
@@ -244,6 +246,7 @@ export default function AppointmentDialog({
   saving = false,
   selectedDate = null,
   onAppointmentCreated,
+  onPatientCreated,
   onUpdated,
   onDelete,
   onReviewDocumentation,
@@ -375,11 +378,12 @@ export default function AppointmentDialog({
   const startIsAvailable = unchangedSchedule || selectedStarts.some((start) => start.getTime() === selectedStart.getTime());
 
   useEffect(() => {
+    if (!open) return;
     let isMounted = true;
     setAvailabilityLoading(true);
     setAvailabilityError(false);
     void Promise.all([
-      settingsStorage.get().then((settings) => {
+      settingsStorage.get(true).then((settings) => {
         if (isMounted) setAvailabilitySettings(settings);
       }),
       appointmentsStorage.getAll(),
@@ -393,7 +397,7 @@ export default function AppointmentDialog({
       if (isMounted) setAvailabilityLoading(false);
     });
     return () => { isMounted = false; };
-  }, [refreshTrigger]);
+  }, [open, refreshTrigger]);
 
   const resetNewPatientForm = () => {
     setNewPatientForm(createEmptyPatientForm());
@@ -556,6 +560,7 @@ export default function AppointmentDialog({
         return null;
       }
       const { patient: createdPatient, reused } = await patientsStorage.resolve(patientForm);
+      if (!reused) onPatientCreated?.();
 
       const created = buildPatientOption(createdPatient);
       setLocalPatients((current) =>
@@ -925,6 +930,7 @@ export default function AppointmentDialog({
                         <CalendarDays className="h-3.5 w-3.5 text-muted-foreground" />
                         {t('appointment.start')}
                       </Label>
+                      <PickerLocalization>
                       <DateTimePicker
                         ampm={false}
                         format="dd/MM/yyyy HH:mm"
@@ -974,6 +980,7 @@ export default function AppointmentDialog({
                           desktopTrapFocus: { disableEnforceFocus: true },
                         }}
                       />
+                      </PickerLocalization>
                     </div>
 
                     <div className="min-w-0 space-y-1.5">
