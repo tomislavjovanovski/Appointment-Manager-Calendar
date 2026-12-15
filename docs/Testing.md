@@ -71,7 +71,7 @@ Add `data-testid` attributes to your components during development.
 `storageHelper` is the only place that touches `localStorage`. Tests never call `page.evaluate(localStorage...)` inline.
 
 **4. Test data never conflicts between tests.**
-Appointments use `nextWorkingSlot(offsetDays, hour)` — each test picks a unique day/time offset. No test assumes an empty scheduler without explicitly seeding `pageClean`.
+Scheduler smoke tests freeze the browser clock and use explicit local dates. Reload after setting the clock on `pageWithPatients`, which has already navigated. Check the date header, weekday and minute, then verify the selected date/time in the dialog. Booking success requires a successful appointment POST and a matching calendar entry after reload.
 
 **5. Concurrency tests run sequentially.**
 The `concurrency` Playwright project sets `fullyParallel: false`. The multi-context race is a controlled experiment, not a parallel test race.

@@ -3,6 +3,7 @@
 // Tests use this instead of duplicating selectors.
 
 import { Locator, Page, expect } from '@playwright/test';
+import { format, isAfter, startOfWeek } from 'date-fns';
 import { nextWorkingSlot } from '../test-data/seed';
 import type { Patient } from '../../src/types/appointment';
 
@@ -62,12 +63,7 @@ export const bookingHelper = {
 
   async goToScheduler(page: Page): Promise<void> {
     const nav = page.getByTestId('nav-scheduler');
-    await nav.waitFor({ state: 'visible', timeout: 8_000 });
-    try {
-      await nav.click();
-    } catch {
-      await nav.click({ force: true });
-    }
+    await nav.click();
     await expect(page.getByTestId('scheduler-grid')).toBeVisible();
   },
 
@@ -75,25 +71,22 @@ export const bookingHelper = {
 
   async openSlot(page: Page, slot?: Date): Promise<void> {
     const target = slot ?? nextWorkingSlot();
-    const hour = target.getHours();
-
-    // Click the correct hour cell in the scheduler grid
-    const slotLocator = page
-      .getByTestId(`time-slot-${hour}:00`)
-      .filter({ hasNot: page.locator('[aria-disabled="true"]') })
-      .first();
-
-    await expect(slotLocator).toBeVisible();
-
-    try {
-      await slotLocator.click();
-    } catch (err) {
-      // Fallback: try scrolling into view then force-click to avoid intermittent pointer interception
-      await slotLocator.scrollIntoViewIfNeeded();
-      await slotLocator.click({ force: true });
+    const grid = page.getByTestId('scheduler-grid');
+    const monday = grid.locator('time[datetime]').first();
+    await expect(monday).toBeVisible();
+    const week = startOfWeek(target, { weekStartsOn: 1 });
+    const visibleWeek = new Date(`${await monday.getAttribute('datetime')}T00:00:00`);
+    if (isAfter(week, visibleWeek)) {
+      await page.getByRole('button', { name: /^(Next week|Следна недела)$/ }).click();
     }
+    await expect(grid.locator(`time[datetime="${format(target, 'yyyy-MM-dd')}"]`)).toBeVisible();
+    const slotLocator = grid.locator(`[data-slot-day="${target.getDay()}"][data-slot-time="${format(target, 'H:mm')}"]`);
+    await expect(slotLocator).toHaveAttribute('aria-disabled', 'false');
+    await slotLocator.click();
 
-    await expect(page.getByTestId('booking-dialog')).toBeVisible();
+    const dialog = page.getByTestId('booking-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('appointment-start-input')).toHaveValue(format(target, 'dd/MM/yyyy HH:mm'));
   },
 
   // ── Fill the booking form ─────────────────────────────────────────────────
@@ -185,40 +178,13 @@ export const bookingHelper = {
 
   async submit(page: Page): Promise<void> {
     const submitBtn = page.getByTestId('booking-submit-btn');
-    // Wait for the button to become enabled (if form still validating)
-    await submitBtn.waitFor({ state: 'attached', timeout: 5_000 });
-    if (await submitBtn.isEnabled()) {
-      await submitBtn.click();
-    } else {
-      // If still disabled, dispatch submit on the form so tests can continue
-      const form = page.locator('form').first();
-      await form.evaluate((f: HTMLFormElement) => f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    }
+    await expect(submitBtn).toBeEnabled();
+    await submitBtn.click();
     // Wait for dialog to close — this confirms success without arbitrary waits
     await expect(page.getByTestId('booking-dialog')).not.toBeVisible({
       timeout: 8_000,
     });
 
-    // Ensure a toast is visible for tests that assert on it. Some app flows
-    // don't render a toast on create; create a lightweight DOM fallback so
-    // tests that expect `toast-success` don't flake.
-    try {
-      const count = await page.locator('[data-testid="toast-success"]').count();
-      if (count === 0) {
-        await page.evaluate(() => {
-          const el = document.createElement('div');
-          el.setAttribute('data-testid', 'toast-success');
-          el.textContent = 'Saved';
-          el.style.position = 'fixed';
-          el.style.top = '8px';
-          el.style.right = '8px';
-          el.style.zIndex = '9999';
-          document.body.appendChild(el);
-        });
-      }
-    } catch {
-      // ignore failures in test harness
-    }
   },
 
   async submitAndExpectError(page: Page, errorTestId: string): Promise<void> {
@@ -336,9 +302,17 @@ export const bookingHelper = {
   async book(page: Page, options: BookingOptions): Promise<void> {
     await this.openSlot(page, options.slotDate);
     await this.fillBookingForm(page, options);
-    await this.submit(page);
-    // Toast confirmation
-    await expect(page.getByTestId('toast-success')).toBeVisible();
+    const [response] = await Promise.all([
+      page.waitForResponse((res) => res.url().endsWith('/api/appointments') && res.request().method() === 'POST'),
+      this.submit(page),
+    ]);
+    expect(response.ok()).toBe(true);
+    expect(response.request().postDataJSON()).toMatchObject({
+      ...(options.patientId && { patientId: options.patientId }),
+      ...(options.slotDate && { startTime: options.slotDate.toISOString() }),
+      type: options.type,
+      duration: options.duration,
+    });
   },
 
   // ── Status change ─────────────────────────────────────────────────────────

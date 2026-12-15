@@ -5,7 +5,7 @@
 import { test, expect } from '../fixtures/base';
 import { bookingHelper } from '../utils/bookingHelper';
 import { patientHelper } from '../utils/patientHelper';
-import { PATIENTS, nextWorkingSlot } from '../test-data/seed';
+import { PATIENTS } from '../test-data/seed';
 import { E2E_USER } from '../utils/authHelper';
 import { groupSnapshotItems, type SnapshotItem } from '../../src/lib/scheduleSnapshot';
 
@@ -461,25 +461,63 @@ test.describe('Smoke — Application Loads', () => {
     await expect(page.getByTestId('patient-row').filter({ hasText: 'Smoke Patient' })).toBeVisible();
   });
 
+  test('past slots explain why booking is disabled while the next slot opens', async ({
+    pageWithPatients: page,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-10-27T10:10:00'));
+    await page.reload();
+    await bookingHelper.goToScheduler(page);
+    const dialog = page.getByTestId('booking-dialog');
+    for (const day of [1, 2]) {
+      const past = page.locator(`[data-slot-day="${day}"][data-slot-time="10:00"]`);
+      await expect(past).toHaveAttribute('aria-disabled', 'true');
+      await expect(past).toHaveAttribute('data-past-label', /^(This time has passed|Овој термин помина)$/);
+      await expect(past).not.toHaveAttribute('data-booking-label');
+      await past.hover();
+      await expect.poll(() => past.evaluate((el) => getComputedStyle(el, '::after').content))
+        .toContain(await past.getAttribute('data-past-label'));
+      // Click at the hovered position without Playwright waiting for an enabled cell.
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect(dialog).toBeHidden();
+    }
+    const next = page.locator('[data-slot-day="2"][data-slot-time="10:30"]');
+    await expect(next).toHaveAttribute('data-booking-label', /^(Add appointment|Додај термин)$/);
+    await expect(next).not.toHaveAttribute('data-past-label');
+    await bookingHelper.openSlot(page, new Date('2026-10-27T10:30:00'));
+  });
+
   test('scheduler allows creating an appointment for an existing patient', async ({
     pageWithPatients: page,
   }) => {
+    await page.clock.setFixedTime(new Date('2026-10-27T10:10:00'));
+    await page.reload();
     await bookingHelper.goToScheduler(page);
     await bookingHelper.book(page, {
       patientId: PATIENTS.alice.id,
       type: 'consultation',
       duration: 30,
-      slotDate: nextWorkingSlot(1, 10),
+      slotDate: new Date('2026-10-28T10:30:00'),
     });
 
-    await expect(page.getByTestId('appointment-block').filter({ hasText: PATIENTS.alice.firstName })).toBeVisible();
+    const appointment = page.getByTestId('appointment-block').filter({ hasText: PATIENTS.alice.firstName });
+    await expect(appointment).toBeVisible();
+    await page.reload();
+    await expect(appointment).toBeVisible();
+    await expect(page.getByTestId('appointment-block')).toHaveCount(1);
   });
 
   test('scheduler can mark a free slot as unavailable without creating an appointment', async ({
     pageWithPatients: page,
   }) => {
+    await page.clock.setFixedTime(new Date('2026-10-27T10:10:00'));
+    await page.reload();
+    let creations = 0;
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && req.url().endsWith('/api/appointments')) creations++;
+    });
     await bookingHelper.goToScheduler(page);
-    await bookingHelper.openSlot(page, nextWorkingSlot(1, 14));
+    await bookingHelper.openSlot(page, new Date('2026-10-28T14:00:00'));
 
     await page.getByTestId('block-slot-btn').click();
     await expect(page.getByTestId('booking-dialog')).not.toBeVisible();
@@ -487,6 +525,11 @@ test.describe('Smoke — Application Loads', () => {
 
     await page.reload();
     await bookingHelper.goToScheduler(page);
-    await expect(page.locator('[data-slot-time="14:00"][data-blocked="true"]')).toBeVisible();
+    const blocked = page.locator('[data-slot-day="3"][data-slot-time="14:00"]');
+    await expect(blocked).toHaveAttribute('data-blocked', 'true');
+    await expect(blocked).toHaveAttribute('aria-disabled', 'true');
+    await expect(blocked).not.toHaveAttribute('data-booking-label');
+    await expect(page.getByTestId('appointment-block')).toHaveCount(0);
+    expect(creations).toBe(0);
   });
 });

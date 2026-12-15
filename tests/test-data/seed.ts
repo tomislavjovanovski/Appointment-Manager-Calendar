@@ -5,6 +5,7 @@
 export const PATIENTS = {
   alice: {
     id: 'patient-test-001',
+    createdAt: '2026-01-01T00:00:00.000Z',
     firstName: 'Alice',
     lastName: 'Thornton',
     email: 'alice.thornton@test.medical',
@@ -16,6 +17,7 @@ export const PATIENTS = {
   },
   bob: {
     id: 'patient-test-002',
+    createdAt: '2026-01-01T00:00:00.000Z',
     firstName: 'Bob',
     lastName: 'Nguyen',
     email: 'bob.nguyen@test.medical',
