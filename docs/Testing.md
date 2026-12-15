@@ -83,28 +83,28 @@ The `concurrency` Playwright project sets `fullyParallel: false`. The multi-cont
 
 ### Calendar benchmarks (every pushed commit, reporting only)
 
-**CI/CD Pipeline** runs one benchmark job per pushed commit on every branch.
+**CI/CD Pipeline** runs three parallel benchmark jobs per pushed commit on every branch.
 On `main` and `develop`, it runs alongside lint, build and E2E without gating
 deployment. Pull request checks don't repeat the push benchmarks. Use
 **Actions → CI/CD Pipeline → Run workflow** to benchmark just the selected
 branch's latest commit manually. The Chromium job serves a production build with in-memory API responses,
-no credentials or clinic files. It runs serially at 1440×900, Monday 09:00 UTC,
+no credentials or clinic files. Each dataset runs on its own runner at 1440×900, Monday 09:00 UTC,
 with 1,000, 5,000 and 20,000 synthetic appointments and matching patient counts.
 Each dataset keeps 50 visits in each of two working weeks and varies historical volume.
 
-Each size gets 20 paired journeys: a fresh browser context (cold), then a repeat
+Each size gets 3 paired journeys on push or 20 manually: a fresh browser context (cold), then a repeat
 navigation in that context with the same initial records and browser cache (warm).
 Times include Playwright input and waits for visible UI results. Save ends at the
 mock POST response; refresh ends when the created event appears. These are not
 backend latency measurements. API counts cover requests started within each timed
 step, excluding untimed setup and navigation back.
 
-Open the workflow **Summary → Calendar performance** for per-interaction p50 and
-p95 changes against the last successful run on the same branch. Within a push,
+Open the workflow **Summary → Calendar performance** for per-interaction median and
+maximum (manual: p95) changes against the last successful run of the same type on the same branch. Within a push,
 each subsequent commit compares against the previous commit. Changes within
 ±5% count as stable to reduce runner noise. Missing or expired results, different
 Chromium versions or sample counts start a new baseline. The 14-day
-`calendar-benchmarks-<commit SHA>` artifact contains JSON
+`calendar-benchmarks-<commit SHA>-<size>` artifact contains JSON
 summaries and raw samples with request methods and paths. No timing or request
 threshold fails CI; broken journeys or harness failures still fail the benchmark job.
 

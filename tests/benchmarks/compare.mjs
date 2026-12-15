@@ -33,21 +33,22 @@ export function compare(current, previous) {
     `### ${current[0].commit.slice(0, 8)}${previous.length ? ` vs ${previous[0].commit.slice(0, 8)}` : ''}`,
     compared ? `**Median:** ${counts.Faster} faster · ${counts.Stable} stable · ${counts.Slower} slower` : '',
     compared < rows.length ? `${rows.length - compared} measurements without a comparable baseline.` : '',
-    '', '| Appointments | Run | Interaction | Median (p50) | Tail (p95) |',
+    '', `| Appointments | Run | Interaction | Median (p50) | ${current[0].iterations === 3 ? 'Max (3 samples)' : 'Tail (p95)'} |`,
     '|---:|---|---|---|---|', ...rows, '',
   ].join('\n');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const read = path => JSON.parse(readFileSync(path, 'utf8'));
-  const load = dir => [1000, 5000, 20000].map(size => read(`${dir}/${size}.json`));
+  const load = (dir, sha) => [1000, 5000, 20000].map(size =>
+    read(`${dir}/calendar-benchmarks-${sha}-${size}/${size}.json`));
   const { GITHUB_EVENT_PATH, GITHUB_SHA, PREVIOUS_RUN, GITHUB_SERVER_URL, GITHUB_REPOSITORY } = process.env;
   const { commits } = read(GITHUB_EVENT_PATH);
-  let previous = PREVIOUS_RUN ? load('previous') : [];
+  let previous = PREVIOUS_RUN ? load('previous', process.env.PREVIOUS_SHA) : [];
   console.log('## Calendar performance\n\nPrevious → current. Lower is better. Within ±5% is stable.\n');
   if (PREVIOUS_RUN) console.log(`[Previous successful run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${PREVIOUS_RUN})\n`);
   for (const { id } of commits?.length ? commits : [{ id: GITHUB_SHA }]) {
-    const current = load(`results/calendar-benchmarks-${id}`);
+    const current = load('results', id);
     console.log(compare(current, previous));
     previous = current;
   }

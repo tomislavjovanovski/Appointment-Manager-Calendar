@@ -5,7 +5,9 @@ import { PATIENTS } from '../test-data/seed';
 import { E2E_USER } from '../utils/authHelper';
 
 const origin = 'http://127.0.0.1:4173';
-const iterations = 20;
+const iterations = Number(process.env.BENCHMARK_ITERATIONS ?? 20);
+if (![3, 20].includes(iterations)) throw new Error('Expected 3 or 20 benchmark iterations');
+const tail = iterations === 3 ? 'max' : 'p95';
 const now = '2026-10-26T09:00:00Z';
 const settings = {
   locale: 'en', startTime: '08:00', endTime: '18:00', workingDays: [1, 2, 3, 4, 5], timeSlotMinutes: 30,
@@ -178,7 +180,7 @@ for (const size of [1000, 5000, 20000]) {
     }, null, 2));
     const report = [
       `### ${size} appointments (${iterations} paired runs)`,
-      '| Run | Interaction | p50 ms | p95 ms | p50 API calls | p95 API calls |',
+      `| Run | Interaction | p50 ms | ${tail} ms | p50 API calls | ${tail} API calls |`,
       '|---|---|---:|---:|---:|---:|',
       ...summary.map(({ mode, operation, ms, requests }) =>
         `| ${mode} | ${operation} | ${ms.p50.toFixed(1)} | ${ms.p95.toFixed(1)} | ${requests.p50} | ${requests.p95} |`),

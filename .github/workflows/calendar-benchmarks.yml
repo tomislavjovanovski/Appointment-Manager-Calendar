@@ -11,12 +11,14 @@ jobs:
       fail-fast: false
       matrix:
         commit: ${{ github.event.commits[0].id && github.event.commits.*.id || fromJSON(format('["{0}"]', github.sha)) }}
+        size: [1000, 5000, 20000]
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 25
     env:
       TZ: UTC
       VITE_API_BASE_URL: /api
       BENCHMARK_SHA: ${{ matrix.commit }}
+      BENCHMARK_ITERATIONS: ${{ github.event_name == 'push' && '3' || '20' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,15 +28,15 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps --only-shell chromium
       - name: Build without copying public data
         run: node --input-type=module -e "import { build } from 'vite'; await build({ publicDir:false })"
-      - run: npx playwright test --config tests/benchmarks/playwright.config.ts
+      - run: npx playwright test --config tests/benchmarks/playwright.config.ts --grep '\b${{ matrix.size }} synthetic appointments$'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: calendar-benchmarks-${{ matrix.commit }}
-          path: benchmark-results/*.json
+          name: calendar-benchmarks-${{ matrix.commit }}-${{ matrix.size }}
+          path: benchmark-results/${{ matrix.size }}.json
           if-no-files-found: error
           retention-days: 14
 
@@ -55,16 +57,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           previous=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f branch="$GITHUB_REF_NAME" -f status=success -F per_page=100 \
+            -f branch="$GITHUB_REF_NAME" -f event="$GITHUB_EVENT_NAME" -f status=success -F per_page=100 \
             --jq "[.workflow_runs[] | select(.event != \"pull_request\" and .run_number < $GITHUB_RUN_NUMBER)] | max_by(.run_number) | select(.) | [.id,.head_sha] | @tsv")
           if [[ -n "$previous" ]]; then
             read -r run sha <<< "$previous"
-            artifact="calendar-benchmarks-$sha"
+            artifact="calendar-benchmarks-$sha-"
             available=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" \
-              -f name="$artifact" --jq '[.artifacts[] | select(.expired == false)] | length')
-            if [[ "$available" -gt 0 ]]; then
-              gh run download "$run" --name "$artifact" --dir previous
+              -F per_page=100 --jq "[.artifacts[] | select(.expired == false and (.name | startswith(\"$artifact\")))] | length")
+            if [[ "$available" -eq 3 ]]; then
+              gh run download "$run" --pattern "$artifact*" --dir previous
               echo "PREVIOUS_RUN=$run" >> "$GITHUB_ENV"
+              echo "PREVIOUS_SHA=$sha" >> "$GITHUB_ENV"
             else
               echo "::notice::Previous benchmark artifact expired or unavailable."
             fi

@@ -18,6 +18,12 @@ test('summary distinguishes p50 improvements from p95 regressions and unmatched 
   const current = sample('abc', 90, 240);
   const previous = sample('def', 100, 200);
   const report = compare([current], [previous]);
+  assert.match(report, /Tail \(p95\)/);
+  const quick = { ...current, iterations: 3 };
+  const quickReport = compare([quick], [previous]);
+  assert.match(quickReport, /Max \(3 samples\)/);
+  assert.match(quickReport, /without a comparable baseline/);
+  assert.doesNotMatch(quickReport, /p95/);
   assert.match(report, /abc vs def/);
   assert.match(report, /1 faster · 0 stable · 0 slower/);
   assert.match(report, /100\.0 → 90\.0 ms · Faster \(-10\.0%\).*Slower \(\+20\.0%\)/);
