@@ -237,6 +237,7 @@ export function createDataStore({
     await fs.unlink(mergeJournalFile);
   };
 
+  const validateAppointment = (input, patients, settings, notBefore, original) => {
     const patientId = String(input.patientId ?? '').trim();
     const title = String(input.title ?? '').trim();
     const startTime = String(input.startTime ?? '').trim();
