@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { addDays, addMinutes, format, isToday, isTomorrow, startOfDay } from 'date-fns';
+import { addDays, addMinutes, addMonths, format, isToday, isTomorrow, startOfDay, parseISO } from 'date-fns';
 import { Loader2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -22,21 +22,33 @@ export function FindNextAvailableButton({ onClick }: Readonly<{
   );
 }
 
-export function FindNextAvailable({ open, onOpenChange, onSelect, triggerRef }: Readonly<{
+export function FindNextAvailable({ open, onOpenChange, onSelect, triggerRef, followUp, refreshTrigger }: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect: (date: Date, duration: AppointmentDuration) => void;
   triggerRef: React.RefObject<HTMLButtonElement>;
+  followUp?: { name: string; notBefore: number };
+  refreshTrigger?: number;
 }>) {
   const { t, dateFnsLocale } = useI18n();
   const [duration, setDuration] = useState<AppointmentDuration>(45);
+  const minimum = Math.max(Date.now(), followUp?.notBefore ?? 0);
+  const minDate = format(minimum, 'yyyy-MM-dd');
+  const [from, setFrom] = useState(minDate);
+  const invalidDate = Boolean(followUp && (!from || from < minDate));
+  const chooseDate = (date: string) => {
+    if (date === from) return;
+    setResults([]);
+    setState('loading');
+    setFrom(date);
+  };
   const [state, setState] = useState<'loading' | 'error' | 'empty' | 'found'>('loading');
   const [results, setResults] = useState<Date[]>([]);
   const [retry, setRetry] = useState(0);
   const handingOff = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || invalidDate) return;
     let active = true;
     setState('loading');
     setResults([]);
@@ -44,8 +56,8 @@ export function FindNextAvailable({ open, onOpenChange, onSelect, triggerRef }: 
       try {
         const [settings, appointments] = await Promise.all([settingsStorage.get(true), appointmentsStorage.getAll()]);
         if (!active) return;
-        const now = new Date();
-        const today = startOfDay(now);
+        const now = new Date(Math.max(Date.now(), followUp?.notBefore ?? 0));
+        const today = followUp ? parseISO(from) : startOfDay(now);
         const available: Date[] = [];
         for (let offset = 0; offset < SEARCH_DAYS && available.length < MAX_RESULTS; offset += 1) {
           const starts = getAvailableStarts(addDays(today, offset), duration, settings, appointments)
@@ -62,7 +74,7 @@ export function FindNextAvailable({ open, onOpenChange, onSelect, triggerRef }: 
     };
     void search();
     return () => { active = false; };
-  }, [open, duration, retry]);
+  }, [open, duration, retry, followUp, from, invalidDate, refreshTrigger]);
 
   const groups = new Map<number, Date[]>();
   for (const result of results) {
@@ -73,14 +85,13 @@ export function FindNextAvailable({ open, onOpenChange, onSelect, triggerRef }: 
   }
 
   const selectResult = (result: Date) => {
-    if (result.getTime() < Date.now()) {
+    if (result.getTime() < Math.max(Date.now(), followUp?.notBefore ?? 0)) {
       setResults([]);
       setState('loading');
       setRetry((value) => value + 1);
       return;
     }
     handingOff.current = true;
-    onOpenChange(false);
     onSelect(result, duration);
   };
 
@@ -95,10 +106,34 @@ export function FindNextAvailable({ open, onOpenChange, onSelect, triggerRef }: 
         }
       }}>
         <DialogHeader>
-          <DialogTitle>{t('availability.find')}</DialogTitle>
-          <DialogDescription>{t('availability.description', { days: SEARCH_DAYS })}</DialogDescription>
+          <DialogTitle>{t(followUp ? 'appointment.scheduleNext' : 'availability.find')}</DialogTitle>
+          <DialogDescription className={followUp ? 'font-semibold text-success' : undefined}>
+            {followUp ? followUp.name : t('availability.description', { days: SEARCH_DAYS })}
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          {followUp && (
+            <div className="space-y-2">
+              <label className="flex items-center justify-between gap-2 text-sm font-medium">
+                {t('availability.from')}
+                <input type="date" min={minDate} value={from} data-testid="follow-up-from"
+                  onChange={(event) => chooseDate(event.target.value)}
+                  className="min-w-0 rounded-md border border-input bg-background px-2 py-1.5" />
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {([
+                  ['availability.tomorrow', addDays(minimum, 1)],
+                  ['availability.week', addDays(minimum, 7)],
+                  ['availability.twoWeeks', addDays(minimum, 14)],
+                  ['availability.month', addMonths(minimum, 1)],
+                ] as const).map(([key, day]) => {
+                  const date = format(day, 'yyyy-MM-dd');
+                  return <Button key={key} type="button" size="sm" variant={from === date ? 'secondary' : 'outline'}
+                    className="h-8 px-2 text-xs" aria-pressed={from === date} onClick={() => chooseDate(date)}>{t(key)}</Button>;
+                })}
+              </div>
+            </div>
+          )}
           <fieldset className="space-y-1.5">
             <legend className="text-sm font-medium">{t('availability.duration')}</legend>
             <div className="flex flex-wrap gap-2">
@@ -125,7 +160,8 @@ export function FindNextAvailable({ open, onOpenChange, onSelect, triggerRef }: 
               ))}
             </div>
           </fieldset>
-          {state === 'loading' && (
+          {invalidDate && <p role="alert" className="text-sm text-destructive">{t('availability.invalidFrom', { date: format(minimum, 'dd/MM/yyyy') })}</p>}
+          {!invalidDate && state === 'loading' && (
             <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
               {t('availability.searching')}
@@ -140,7 +176,7 @@ export function FindNextAvailable({ open, onOpenChange, onSelect, triggerRef }: 
             </div>
           )}
           {state === 'empty' && <output className="block text-sm text-muted-foreground">{t('availability.empty', { days: SEARCH_DAYS })}</output>}
-          {state === 'found' && (
+          {!invalidDate && state === 'found' && (
             <div className="space-y-3" data-testid="find-available-results">
               <output className="block text-sm font-medium">{t('availability.results', { count: results.length })}</output>
               <p className="text-xs text-muted-foreground">{t('availability.notReserved')}</p>

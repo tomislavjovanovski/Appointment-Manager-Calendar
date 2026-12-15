@@ -24,6 +24,15 @@ test('booking excludes previous dates and elapsed starts but keeps future choice
   assert.equal(durations.get(new Date(2026, 10, 10, 10, 15).getTime()), 60);
 });
 
+test('a cancelled visit releases its slot but a replacement occupies it', () => {
+  const start = new Date(2026, 9, 26, 9);
+  const settings = { workingDays: [1], startTime: '09:00', endTime: '09:30' };
+  const visit = { id: 'a', startTime: start.toISOString(), endTime: new Date(2026, 9, 26, 9, 30).toISOString(), status: 'cancelled' };
+  assert.deepEqual(exports.getAvailableStarts(start, 30, settings, [visit]), [start]);
+  const replacement = { ...visit, id: 'b', status: 'scheduled' };
+  assert.deepEqual(exports.getAvailableStarts(start, 30, settings, [visit, replacement]), []);
+});
+
 test('availability ignores unrelated history without changing overlaps, exclusions, or local-time boundaries', () => {
   const originalTimezone = process.env.TZ;
   try {

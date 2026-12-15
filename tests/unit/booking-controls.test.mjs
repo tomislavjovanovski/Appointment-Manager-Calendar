@@ -36,7 +36,7 @@ test('booking summary tracks duration and only highlights a verified available s
 });
 
 test('opening refreshes availability and closing prevents stale responses from updating it', () => {
-  const effect = source.match(/useEffect\(\(\) => \{\s*if \(!open\) return;\s*let isMounted = true;[\s\S]*?\}, \[open, refreshTrigger\]\);/);
+  const effect = source.match(/useEffect\(\(\) => \{\s*if \(!open\) return;\s*let isMounted = true;[\s\S]*?\}, \[open, refreshTrigger, versions\]\);/);
   assert.ok(effect);
   assert.ok(effect[0].includes('appointmentsStorage.getAll()'));
   assert.ok(effect[0].includes('settingsStorage.get(true)'));

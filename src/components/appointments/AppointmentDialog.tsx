@@ -49,6 +49,7 @@ import { createEmptyPatientForm, normalizePatientForm, validatePatientForm } fro
 import { findExactPatients, normalizePatientName } from '../../../server/patientMatching.js';
 import type { Appointment, AppointmentSettings, Patient as StoredPatient } from "@/types/appointment";
 import { useToast } from "@/hooks/use-toast";
+import { useScheduleUpdates } from '@/hooks/use-schedule-sync';
 import { useI18n } from '@/i18n';
 import { getAppointmentTypes, getAppointmentType, appointmentTypeLabel, getAppointmentTypeDuration, APPOINTMENT_DURATIONS } from '@/lib/appointmentTypes';
 
@@ -212,12 +213,14 @@ type Props = {
   saving?: boolean;
   // added compatibility props
   selectedDate?: Date | null;
+  notBefore?: number;
   onAppointmentCreated?: (data: AppointmentDialogSubmitData) => void;
   onPatientCreated?: () => void;
   onUpdated?: (data: AppointmentDialogSubmitData) => void;
   onDelete?: () => Promise<void> | void;
   onReviewDocumentation?: () => Promise<void>;
   onBlockSlot?: (start: Date, end: Date) => Promise<void>;
+  onScheduleNext?: (name: string, changes?: AppointmentDialogSubmitData) => Promise<void>;
   // if provided, dialog acts as edit form
   appointment?: AppointmentDialogAppointment;
   refreshTrigger?: number;
@@ -251,12 +254,14 @@ export default function AppointmentDialog({
   onSubmit,
   saving = false,
   selectedDate = null,
+  notBefore = -Infinity,
   onAppointmentCreated,
   onPatientCreated,
   onUpdated,
   onDelete,
   onReviewDocumentation,
   onBlockSlot,
+  onScheduleNext,
   appointment,
   refreshTrigger = 0,
 }: Props) {
@@ -340,6 +345,28 @@ export default function AppointmentDialog({
   const [patientsLoading, setPatientsLoading] = useState(true);
   const [savingNewPatient, setSavingNewPatient] = useState(false);
   const [blockingSlot, setBlockingSlot] = useState(false);
+  const [confirmation, setConfirmation] = useState<'discard' | 'next' | 'block' | null>(null);
+  const [baseline, setBaseline] = useState(defaultValues);
+  const values = watch();
+  // End is derived from start and duration; automatic fitting is not an edit.
+  const changed = (['patientId', 'title', 'notes', 'status', 'type', 'start', 'duration'] as const)
+    .some((key) => (values[key] ?? '') !== (baseline[key] ?? '')) ||
+    Object.values(newPatientForm).some(Boolean);
+  const busy = saving || savingNewPatient || formState.isSubmitting || blockingSlot || reviewingDocumentation;
+  const requestClose = () => {
+    if (busy) return;
+    if (changed) setConfirmation('discard');
+    else onOpenChange(false);
+  };
+  useEffect(() => {
+    if (!open || !changed) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [open, changed]);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [submissionErrorId, setSubmissionErrorId] = useState<string | null>(null);
   const pickerContainerRef = useRef<HTMLDivElement>(null);
@@ -347,6 +374,7 @@ export default function AppointmentDialog({
   const [openTimePicker, setOpenTimePicker] = useState<"start" | null>(null);
   const [availabilitySettings, setAvailabilitySettings] = useState<AppointmentSettings | null>(() => settingsStorage.getCached());
   const [occupiedAppointments, setOccupiedAppointments] = useState<Appointment[]>([]);
+  const versions = useScheduleUpdates(setOccupiedAppointments, setAvailabilitySettings);
   const [availabilityLoading, setAvailabilityLoading] = useState(true);
   const [availabilityError, setAvailabilityError] = useState(false);
   const initialSlotSelectedRef = useRef(false);
@@ -368,8 +396,8 @@ export default function AppointmentDialog({
   };
 
   const getStarts = useCallback((day: Date) => availabilitySettings && !availabilityLoading && !availabilityError
-    ? getAvailableStarts(day, Number(durationValue ?? '30'), availabilitySettings, occupiedAppointments, appointment?.id, Date.now())
-    : [], [availabilitySettings, availabilityLoading, availabilityError, durationValue, occupiedAppointments, appointment?.id]);
+    ? getAvailableStarts(day, Number(durationValue ?? '30'), availabilitySettings, occupiedAppointments, appointment?.id, Math.max(Date.now(), notBefore))
+    : [], [availabilitySettings, availabilityLoading, availabilityError, durationValue, occupiedAppointments, appointment?.id, notBefore]);
   const selectedStart = useMemo(() => new Date(startValue), [startValue]);
   const workingSlots = useMemo(() => availabilitySettings
     ? getWorkingTimeSlots(selectedStart, availabilitySettings) : [], [selectedStart, availabilitySettings]);
@@ -389,8 +417,8 @@ export default function AppointmentDialog({
     return () => window.clearTimeout(timer);
   }, [open, workingSlots]);
   const availableDurations = useMemo(() => availabilitySettings && !availabilityLoading && !availabilityError
-    ? getAvailableStartDurations(selectedStart, Number(durationValue ?? '30'), availabilitySettings, occupiedAppointments, appointment?.id, cutoff)
-    : new Map<number, number>(), [selectedStart, durationValue, availabilitySettings, occupiedAppointments, appointment?.id, availabilityLoading, availabilityError, cutoff]);
+    ? getAvailableStartDurations(selectedStart, Number(durationValue ?? '30'), availabilitySettings, occupiedAppointments, appointment?.id, Math.max(cutoff, notBefore))
+    : new Map<number, number>(), [selectedStart, durationValue, availabilitySettings, occupiedAppointments, appointment?.id, availabilityLoading, availabilityError, cutoff, notBefore]);
   const selectedStarts = useMemo(() => workingSlots.filter((start) =>
     availableDurations.get(start.getTime()) === Number(durationValue ?? '30')
   ), [workingSlots, availableDurations, durationValue]);
@@ -402,15 +430,16 @@ export default function AppointmentDialog({
   useEffect(() => {
     if (!open) return;
     let isMounted = true;
+    const started = { ...versions.current };
     setAvailabilityLoading(true);
     setAvailabilityError(false);
     void Promise.all([
       settingsStorage.get(true).then((settings) => {
-        if (isMounted) setAvailabilitySettings(settings);
+        if (isMounted && started.settings === versions.current.settings) setAvailabilitySettings(settings);
       }),
       appointmentsStorage.getAll(),
     ]).then(([, appointments]) => {
-      if (isMounted) {
+      if (isMounted && started.appointments === versions.current.appointments) {
         setOccupiedAppointments(appointments);
       }
     }).catch(() => {
@@ -419,7 +448,7 @@ export default function AppointmentDialog({
       if (isMounted) setAvailabilityLoading(false);
     });
     return () => { isMounted = false; };
-  }, [open, refreshTrigger]);
+  }, [open, refreshTrigger, versions]);
 
   const resetNewPatientForm = () => {
     setNewPatientForm(createEmptyPatientForm());
@@ -489,7 +518,9 @@ export default function AppointmentDialog({
   useEffect(() => {
     if (open) {
       reset(defaultValues);
+      setBaseline(defaultValues);
     }
+    setConfirmation(null);
     setSuggestionQuery({ firstName: '', lastName: '' });
     setSuggestionLimit(10);
     setSubmissionError(null);
@@ -506,18 +537,20 @@ export default function AppointmentDialog({
     const type = mergedInitial?.type ?? availabilitySettings.defaultAppointmentType ?? 'procedure';
     if (!formState.dirtyFields.type) {
       setValue('type', type, { shouldValidate: true });
+      setBaseline((current) => ({ ...current, type }));
     }
-    if (mergedInitial?.duration || formState.dirtyFields.duration || formState.dirtyFields.type) return;
+    if (mergedInitial?.duration || formState.dirtyFields.duration || formState.dirtyFields.type || formState.dirtyFields.start) return;
     const start = new Date(defaultValues.start);
     const preferredDuration = getAppointmentTypeDuration(type, availabilitySettings);
     const fittingDuration = selectedDate
       ? getAvailableStartDurations(start, preferredDuration, availabilitySettings, occupiedAppointments, undefined, Date.now()).get(start.getTime())
       : preferredDuration;
     if (fittingDuration === undefined) return;
+    setBaseline((current) => ({ ...current, duration: String(fittingDuration) as AppointmentDuration }));
     setValue('duration', String(fittingDuration) as AppointmentDuration, { shouldValidate: true });
     setValue('start', toDateTimeLocal(start), { shouldValidate: true });
     setValue('end', toDateTimeLocal(addMinutes(start, fittingDuration)), { shouldValidate: true });
-  }, [open, effectiveMode, selectedDate, availabilityLoading, availabilityError, availabilitySettings, occupiedAppointments, defaultValues, mergedInitial, formState.dirtyFields.duration, formState.dirtyFields.type, setValue]);
+  }, [open, effectiveMode, selectedDate, availabilityLoading, availabilityError, availabilitySettings, occupiedAppointments, defaultValues, mergedInitial, formState.dirtyFields.duration, formState.dirtyFields.type, formState.dirtyFields.start, setValue]);
 
   useEffect(() => {
     if (!open) {
@@ -557,7 +590,7 @@ export default function AppointmentDialog({
     return () => {
       isMounted = false;
     };
-  }, [patients, open, refreshTrigger, t]);
+  }, [patients, open, t]);
 
   const saveNewPatient = async () => {
     const patientForm = normalizePatientForm(newPatientForm);
@@ -607,7 +640,7 @@ export default function AppointmentDialog({
     }
   };
 
-  const submit = async (data: FormData) => {
+  const submit = async (data: FormData, continueToFinder = false) => {
     setSubmissionError(null);
     const expired = !unchangedSchedule && new Date(data.start).getTime() < Date.now();
     if (expired || !startIsAvailable) {
@@ -635,6 +668,10 @@ export default function AppointmentDialog({
     }
 
     try {
+      if (continueToFinder && onScheduleNext && patient) {
+        await onScheduleNext(patient.name, enrichedData);
+        return;
+      }
       if (onSubmit) {
         await onSubmit(enrichedData);
       }
@@ -650,7 +687,8 @@ export default function AppointmentDialog({
         setSubmissionErrorId('error-slot-conflict');
         return;
       }
-      throw error;
+      setSubmissionError(error instanceof Error ? error.message : t('appointment.createFailed'));
+      setSubmissionErrorId('error-slot-conflict');
     }
   };
 
@@ -672,7 +710,7 @@ export default function AppointmentDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) requestClose(); }}>
       <DialogContent
         ref={pickerContainerRef}
         className="border-border/70 p-0 shadow-2xl sm:max-w-[800px] md:shadow-medium"
@@ -730,7 +768,7 @@ export default function AppointmentDialog({
             )}
           <div className="grid">
           <TabsContent forceMount value="details" className="col-start-1 row-start-1 mt-0 data-[state=inactive]:invisible data-[state=inactive]:pointer-events-none">
-          <form autoComplete="off" onSubmit={handleSubmit(submit)}>
+          <form autoComplete="off" onSubmit={handleSubmit((data) => submit(data))}>
             <div className="space-y-3 px-5 py-4 sm:px-6">
               {/* Box 1: Title and Patient */}
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -826,6 +864,14 @@ export default function AppointmentDialog({
                             )}
                           </span>
                         </div>
+                        {effectiveMode === 'edit' && selectedPatientRecord && onScheduleNext && (
+                          <Button type="button" variant="outline" data-testid="schedule-next"
+                            className="w-full gap-2 border-success/50 bg-success/5 text-success hover:bg-success/10 hover:text-success"
+                            disabled={busy || patientsLoading || patientLoadError}
+                            onClick={() => changed ? setConfirmation('next') : void onScheduleNext(selectedPatient.name)}>
+                            <CalendarDays className="h-4 w-4" />{t('appointment.scheduleNext')}
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           variant="ghost"
@@ -1089,8 +1135,8 @@ export default function AppointmentDialog({
                   type="button"
                   variant="ghost"
                   data-testid="block-slot-btn"
-                  disabled={blockingSlot || saving || availabilityLoading}
-                  onClick={() => void blockSelectedSlot()}
+                  disabled={busy || availabilityLoading}
+                  onClick={() => changed ? setConfirmation('block') : void blockSelectedSlot()}
                   title={t('appointment.blockSlot')}
                   aria-label={t('appointment.blockSlot')}
                   className="h-10 min-w-0 justify-start truncate px-2 text-left text-destructive hover:bg-destructive/10 hover:text-destructive sm:mr-auto sm:px-3 md:hover:bg-destructive/10 md:hover:text-destructive"
@@ -1098,13 +1144,13 @@ export default function AppointmentDialog({
                   {blockingSlot ? t('appointment.blockingSlot') : t('appointment.blockSlotShort')}
                 </Button>
               )}
-              <Button type="button" variant="outline" data-testid="cancel-booking-btn" onClick={() => onOpenChange(false)} className="h-10 border-border/70">
+              <Button type="button" variant="outline" disabled={busy} data-testid="cancel-booking-btn" onClick={requestClose} className="h-10 border-border/70">
                 {t('editAppointment.cancel')}
               </Button>
               <Button
                 type="submit"
                 data-testid="booking-submit-btn"
-                disabled={saving || savingNewPatient || formState.isSubmitting || !formState.isValid || !startIsAvailable ||
+                disabled={busy || !formState.isValid || !startIsAvailable ||
                   (!selectedPatient && !newPatientForm.firstName.trim())}
                 className="h-10 px-5 shadow-sm"
               >
@@ -1128,6 +1174,25 @@ export default function AppointmentDialog({
           </Tabs>
         </div>
       </DialogContent>
+      <AlertDialog open={confirmation !== null} onOpenChange={(next) => { if (!next) setConfirmation(null); }}>
+        <AlertDialogContent data-testid="booking-changes">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t(confirmation === 'next' ? 'appointment.saveFirst' : 'appointment.discardTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t(confirmation === 'next' ? 'appointment.saveFirstDescription' : 'appointment.discardDescription')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="keep-editing">{t('appointment.keepEditing')}</AlertDialogCancel>
+            <AlertDialogAction data-testid="confirm-booking-changes" disabled={busy}
+              onClick={() => {
+                if (confirmation === 'next') void handleSubmit((data) => submit(data, true))();
+                else if (confirmation === 'block') void blockSelectedSlot();
+                else onOpenChange(false);
+              }}>
+              {t(confirmation === 'next' ? 'appointment.saveContinue' : confirmation === 'block' ? 'appointment.discardBlock' : 'appointment.discard')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <AlertDialogContent data-testid="delete-appointment-confirm-dialog">
           <AlertDialogHeader>

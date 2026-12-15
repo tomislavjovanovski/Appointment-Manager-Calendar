@@ -219,6 +219,7 @@ test('persistent review acknowledgement keeps missing notes accessible and leave
   expect(Object.keys(state.updates[0].updates)).toEqual(['documentationReviewedAt']);
   expect(state.records[0]).toEqual({ ...original, documentationReviewedAt: state.updates[0].updates.documentationReviewedAt });
   await page.getByTestId('cancel-booking-btn').click();
+  await page.getByTestId('confirm-booking-changes').click();
   await expect(previous.getByTestId('previous-documentation-reminder')).toHaveCount(0);
   await page.getByTestId('review-documentation').click();
   await page.getByTestId('acknowledge-documentation').click();

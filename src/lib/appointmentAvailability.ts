@@ -42,7 +42,7 @@ export function getWorkingTimeSlots(
 function occupiedInRange(appointments: Appointment[], start: number, end: number, excludeId: boolean, excludedId?: string) {
   const occupied: { start: number; end: number }[] = [];
   for (const appointment of appointments) {
-    if (excludeId && appointment.id === excludedId) continue;
+    if (appointment.status === 'cancelled' || (excludeId && appointment.id === excludedId)) continue;
     const appointmentEnd = new Date(appointment.endTime).getTime();
     if (appointmentEnd > start) {
       const appointmentStart = new Date(appointment.startTime).getTime();

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import path from 'path';
+import { withFileLock } from './auth/jsonFile.js';
 import { findExactPatients } from './patientMatching.js';
 import { planPatientImport } from './patientImport.js';
 
@@ -121,6 +122,25 @@ const mergeSettings = (partial = {}) => ({
   },
 });
 
+async function fileRevision(file) {
+  const { dev, ino, size, mtimeNs, ctimeNs, birthtimeNs } = await fs.stat(file, { bigint: true });
+  return createHash('sha256').update([dev, ino, size, mtimeNs, ctimeNs, birthtimeNs].join(':')).digest('hex');
+}
+
+function assertSlotAvailable(start, end, appointments, original, blockedSlots) {
+  const overlaps = (slot) => {
+    const from = Date.parse(slot?.startTime ?? slot?.start);
+    const to = Date.parse(slot?.endTime ?? slot?.end);
+    return from < to && start < to && from < end;
+  };
+  if (blockedSlots.some(overlaps) ||
+      appointments.some((other) => other !== original && other?.status !== 'cancelled' && overlaps(other))) {
+    const error = new Error('This time range is no longer available.');
+    error.statusCode = 409;
+    throw error;
+  }
+}
+
 export function createDataStore({
   dataDir,
   patientsFile,
@@ -218,6 +238,24 @@ export function createDataStore({
 
   const readSettings = async () => mergeSettings(await readJsonFile(settingsFile, DEFAULT_SETTINGS));
 
+  // A block may race a booking in either order. Don't revalidate legacy blocks
+  // when an unrelated preference changes or the user removes a block.
+  const persistSettings = async (current, next) => {
+    const rangeKey = (slot) => `${Date.parse(slot?.startTime)}:${Date.parse(slot?.endTime)}`;
+    const existing = new Set(current.blockedSlots.map(rangeKey));
+    let appointments;
+    for (const slot of next.blockedSlots) {
+      if (existing.has(rangeKey(slot))) continue;
+      const start = Date.parse(slot?.startTime);
+      const end = Date.parse(slot?.endTime);
+      if (!(start < end)) continue;
+      appointments ??= await readAppointments();
+      assertSlotAvailable(start, end, appointments, undefined, []);
+    }
+    await writeJsonFile(settingsFile, next);
+    return next;
+  };
+
   const mergeJournalFile = path.join(dataDir, 'patient-merge-pending.json');
   const recoverPatientMerge = async () => {
     let raw;
@@ -237,7 +275,7 @@ export function createDataStore({
     await fs.unlink(mergeJournalFile);
   };
 
-  const validateAppointment = (input, patients, settings, notBefore, original) => {
+  const validateAppointment = (input, patients, settings, notBefore, appointments, original) => {
     const patientId = String(input.patientId ?? '').trim();
     const title = String(input.title ?? '').trim();
     const startTime = String(input.startTime ?? '').trim();
@@ -291,6 +329,12 @@ export function createDataStore({
       const error = new Error('Appointment status is invalid.');
       error.statusCode = 400;
       throw error;
+    }
+
+    // API writes supply a cutoff; direct historical imports can contain overlapping visits.
+    const reactivating = original?.status === 'cancelled' && Date.parse(startTime) >= notBefore;
+    if (Number.isFinite(notBefore) && status !== 'cancelled' && (!unchangedSchedule || reactivating)) {
+      assertSlotAvailable(Date.parse(startTime), Date.parse(endTime), appointments, original, settings.blockedSlots);
     }
 
     return {
@@ -622,13 +666,20 @@ export function createDataStore({
       await writeJsonFile(appointmentsFile, nextAppointments);
     },
 
+    async getScheduleRevision() {
+      const [appointmentsRevision, settingsRevision] = await Promise.all([
+        fileRevision(appointmentsFile), fileRevision(settingsFile),
+      ]);
+      return { appointmentsRevision, settingsRevision };
+    },
+
     async getAppointments() {
       return readAppointments();
     },
 
     async createAppointment(input, notBefore = -Infinity) {
       const [appointments, patients, settings] = await Promise.all([readAppointments(), readPatients(), readSettings()]);
-      const details = validateAppointment(input, patients, settings, notBefore);
+      const details = validateAppointment(input, patients, settings, notBefore, appointments);
       const appointment = {
         id: randomUUID(),
         createdAt: input.createdAt ?? new Date().toISOString(),
@@ -657,7 +708,7 @@ export function createDataStore({
         error.statusCode = 400;
         throw error;
       }
-      const details = validateAppointment({ ...appointments[index], ...updates }, patients, settings, notBefore, appointments[index]);
+      const details = validateAppointment({ ...appointments[index], ...updates }, patients, settings, notBefore, appointments, appointments[index]);
       appointments[index] = {
         ...appointments[index],
         ...updates,
@@ -700,8 +751,7 @@ export function createDataStore({
         validateTypeDurations({ appointmentTypes: nextSettings.appointmentTypes });
       }
       validateTypeDurations({ ...nextSettings, appointmentTypes: settings.appointmentTypes });
-      await writeJsonFile(settingsFile, settings);
-      return settings;
+      return persistSettings(current, settings);
     },
 
     async updateSettings(partialSettings) {
@@ -728,8 +778,7 @@ export function createDataStore({
         },
       });
       validateTypeDurations({ ...partialSettings, appointmentTypes: next.appointmentTypes });
-      await writeJsonFile(settingsFile, next);
-      return next;
+      return persistSettings(current, next);
     },
 
     async getGoogleTokens() {
@@ -746,19 +795,15 @@ export function createDataStore({
     },
   };
 
-  // Serialize whole read/modify/write operations, including name resolution and cross-file merges.
-  let mutation = Promise.resolve();
+  // One shared lock covers the reads, validation and replacement, including indirect
+  // appointment writes from patient edits and merge recovery in other Passenger workers.
   const result = { ...store };
-  for (const method of ['createPatient', 'resolvePatient', 'mergePatients', 'importPatients', 'updatePatient', 'deletePatient',
-    'createAppointment', 'updateAppointment', 'deleteAppointment']) {
-    result[method] = (...args) => {
-      const next = mutation.then(async () => {
-        await recoverPatientMerge();
-        return store[method](...args);
-      });
-      mutation = next.catch(() => {});
-      return next;
-    };
+  for (const method of ['initialize', 'createPatient', 'resolvePatient', 'mergePatients', 'importPatients', 'updatePatient', 'deletePatient',
+    'createAppointment', 'updateAppointment', 'deleteAppointment', 'saveSettings', 'updateSettings']) {
+    result[method] = (...args) => withFileLock(appointmentsFile, async () => {
+      if (method !== 'initialize') await recoverPatientMerge();
+      return store[method](...args);
+    }, { staleMs: Infinity });
   }
   return result;
 }

@@ -156,6 +156,10 @@ export function createApp({ dataStore, dataDir, auth }) {
     res.json({ success: true });
   }));
 
+  app.get('/api/schedule/revision', asyncRoute(async (_req, res) => {
+    res.json(await dataStore.getScheduleRevision());
+  }));
+
   app.get('/api/appointments', asyncRoute(async (_req, res) => {
     res.json(await dataStore.getAppointments());
   }));

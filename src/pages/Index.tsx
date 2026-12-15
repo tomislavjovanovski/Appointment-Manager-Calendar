@@ -19,6 +19,7 @@ import brand from '@/config/brand.json';
 import type { AppointmentDuration } from '@/lib/appointmentTypes';
 import { getAvailableStarts } from '@/lib/appointmentAvailability';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useScheduleSync } from '@/hooks/use-schedule-sync';
 
 const loadWeeklyScheduler = () => import('@/components/dashboard/WeeklyScheduler');
 const loadMobileAgenda = () => import('@/components/dashboard/MobileAgenda');
@@ -65,9 +66,10 @@ const Index = () => {
   const [patientDialogOpen, setPatientDialogOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date>();
   const [selectedDuration, setSelectedDuration] = useState<AppointmentDuration>();
+  const [followUp, setFollowUp] = useState<{ source: Appointment; name: string; notBefore: number }>();
   const appointmentInitialValues = useMemo(() => selectedDuration
-    ? { duration: `${selectedDuration}` as const }
-    : undefined, [selectedDuration]);
+    ? { duration: `${selectedDuration}` as const, ...(followUp && { patientId: followUp.source.patientId, type: 'follow-up' }) }
+    : undefined, [selectedDuration, followUp]);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [patientRefreshTrigger, setPatientRefreshTrigger] = useState(0);
   const [blockedSlots, setBlockedSlots] = useState<BlockedSlot[]>(initialSettings?.blockedSlots ?? []);
@@ -84,10 +86,21 @@ const Index = () => {
   const overviewLoaded = useRef(false);
   const [overviewError, setOverviewError] = useState(false);
   const [today, setToday] = useState(() => new Date());
-  const [sidebarStats, setSidebarStats] = useState({
-    totalPatients: 0,
-    totalVisits: 0,
-    visitsThisMonth: 0,
+  const appointmentVersion = useRef(0);
+  const [remoteRefresh, setRemoteRefresh] = useState(0);
+  useScheduleSync({
+    enabled: activeTab === 'dashboard' || appointmentDialogOpen || findAvailableOpen,
+    onAppointments: (records) => {
+      appointmentVersion.current++;
+      setSidebarAppointments(records);
+      if (findAvailableOpen) setRemoteRefresh((n) => n + 1);
+    },
+    onSettings: (settings) => {
+      setBrandSettings(settings);
+      setBlockedSlots(settings.blockedSlots ?? []);
+      if (findAvailableOpen) setRemoteRefresh((n) => n + 1);
+    },
+    onError: () => toast({ title: t('dashboard.syncFailed'), variant: 'destructive' }),
   });
 
   const handleDialogLoadFailure = useCallback(() => {
@@ -97,6 +110,7 @@ const Index = () => {
     setAppointmentDialogMounted(false);
     if (!appointmentDialogOpenRef.current) return;
     setAppointmentDialogOpen(false);
+    setFollowUp(undefined);
     setSelectedAppointment(null);
     setSelectedDate(undefined);
     setSelectedDuration(undefined);
@@ -115,6 +129,7 @@ const Index = () => {
   };
 
   const handleFindAppointment = (date: Date, duration: AppointmentDuration) => {
+    setFindAvailableOpen(false);
     setSelectedAppointment(null);
     setSelectedDate(date);
     setSelectedDuration(duration);
@@ -122,6 +137,7 @@ const Index = () => {
   };
 
   const handleOpenFinder = (trigger: HTMLButtonElement) => {
+    setFollowUp(undefined);
     findTriggerRef.current = trigger;
     setFindSession((session) => session + 1);
     setFindAvailableOpen(true);
@@ -246,6 +262,7 @@ const Index = () => {
     let isMounted = true;
 
     const loadSidebarStats = async () => {
+      const started = appointmentVersion.current;
       if (!overviewLoaded.current) setOverviewLoading(true);
       setOverviewError(false);
       setPatientStatsError(false);
@@ -258,37 +275,14 @@ const Index = () => {
           appointmentsStorage.getAll(),
         ]);
 
-        const now = new Date();
-        const currentMonth = now.getMonth();
-        const currentYear = now.getFullYear();
-
-        const visitsThisMonth = appointments.filter((appointment: any) => {
-          const start = new Date(appointment.startTime ?? appointment.start);
-          return (
-            isFinite(start.getTime()) &&
-            start.getMonth() === currentMonth &&
-            start.getFullYear() === currentYear
-          );
-        }).length;
-
         if (isMounted) {
           overviewLoaded.current = true;
-          setSidebarAppointments(appointments);
+          if (started === appointmentVersion.current) setSidebarAppointments(appointments);
           if (patients) setPatientSummary(patients);
-          setSidebarStats({
-            totalPatients: patients?.total ?? 0,
-            totalVisits: appointments.length,
-            visitsThisMonth,
-          });
         }
       } catch (error) {
         if (isMounted) {
           setOverviewError(true);
-          setSidebarStats({
-            totalPatients: 0,
-            totalVisits: 0,
-            visitsThisMonth: 0,
-          });
         }
       } finally {
         if (isMounted) setOverviewLoading(false);
@@ -307,9 +301,9 @@ const Index = () => {
       { label: t('sidebar.today'), value: sidebarAppointments.filter((appointment) => isValid(new Date(appointment.startTime)) && isSameDay(new Date(appointment.startTime), today)).length },
       { label: t('sidebar.thisWeek'), value: sidebarAppointments.filter((appointment) => isSameWeek(new Date(appointment.startTime), today, { weekStartsOn: 1 })).length },
       { label: t('sidebar.thisMonth'), value: sidebarAppointments.filter((appointment) => isSameMonth(new Date(appointment.startTime), today)).length },
-      { label: t('sidebar.allTime'), value: sidebarStats.totalVisits },
+      { label: t('sidebar.allTime'), value: sidebarAppointments.length },
     ],
-    [sidebarStats, sidebarAppointments, today, t]
+    [sidebarAppointments, today, t]
   );
 
   const patientStatItems = [
@@ -369,7 +363,7 @@ const Index = () => {
       const validDuration = durationMinutes as 30 | 45 | 60 | 90 | 120;
 
       const conflictingAppointment = !unchangedSchedule && existingAppointments.find((appointment: any) => {
-        if (appointment.id === selectedAppointment?.id) {
+        if (appointment.id === selectedAppointment?.id || appointment.status === 'cancelled') {
           return false;
         }
 
@@ -421,10 +415,11 @@ const Index = () => {
           status: data.status || selectedAppointment.status || 'scheduled',
           createdAt: selectedAppointment.createdAt || new Date().toISOString()
         };
-        await appointmentsStorage.update(selectedAppointment.id, updatedAppt);
-        console.log('Updated appointment:', updatedAppt);
+        const saved = await appointmentsStorage.update(selectedAppointment.id, updatedAppt);
         setSelectedAppointment(null);
         setAppointmentDialogOpen(false);
+        handleRefresh();
+        return saved;
       } else {
         // create
         const id = Date.now().toString();
@@ -442,13 +437,19 @@ const Index = () => {
           createdAt: new Date().toISOString()
         };
         await appointmentsStorage.add(newAppt);
-        console.log('Created appointment:', newAppt);
         setAppointmentDialogOpen(false);
       }
 
       handleRefresh();
     } catch (e) {
+      if (e instanceof Error && 'status' in e && e.status === 409) {
+        handleRefresh();
+        const conflict = new Error(t('appointment.unavailableStart'));
+        conflict.name = 'SlotConflictError';
+        throw conflict;
+      }
       if (e instanceof Error && e.name === 'SlotConflictError') {
+        handleRefresh();
         throw e;
       }
       toast({
@@ -652,7 +653,15 @@ const Index = () => {
       <FindNextAvailable
         key={findSession}
         open={findAvailableOpen}
-        onOpenChange={setFindAvailableOpen}
+        followUp={followUp}
+        refreshTrigger={refreshTrigger + remoteRefresh}
+        onOpenChange={(open) => {
+          setFindAvailableOpen(open);
+          if (!open && followUp) {
+            handleAppointmentClick(followUp.source);
+            setFollowUp(undefined);
+          }
+        }}
         onSelect={handleFindAppointment}
         triggerRef={findTriggerRef}
       />
@@ -661,21 +670,40 @@ const Index = () => {
         onOpenChange={(open) => {
           setAppointmentDialogOpen(open);
           if (!open) {
+            setFollowUp(undefined);
             setSelectedAppointment(null);
             setSelectedDate(undefined);
             setSelectedDuration(undefined);
           }
         }}
         selectedDate={selectedDate}
+        notBefore={followUp?.notBefore}
         initialValues={appointmentInitialValues}
         appointment={selectedAppointment}
-        onSubmit={handleSaveAppointment}
+        onScheduleNext={selectedAppointment ? async (name, changes) => {
+          const source = changes ? await handleSaveAppointment(changes) : selectedAppointment;
+          if (!source) return;
+          const notBefore = appointmentTimes(source).end;
+          if (!Number.isFinite(notBefore) || !source.patientId) {
+            toast({ title: t('appointment.loadFailed'), variant: 'destructive' });
+            return;
+          }
+          setFollowUp({ source, name, notBefore });
+          setAppointmentDialogOpen(false);
+          setSelectedAppointment(null);
+          setSelectedDate(undefined);
+          setSelectedDuration(undefined);
+          findTriggerRef.current = null;
+          setFindSession((session) => session + 1);
+          setFindAvailableOpen(true);
+        } : undefined}
+        onSubmit={async (data) => { await handleSaveAppointment(data); }}
         onPatientCreated={() => setPatientRefreshTrigger((value) => value + 1)}
         onDelete={handleDeleteAppointment}
         onReviewDocumentation={selectedNeedsReview && selectedAppointment ? async () => {
           await handleDocumentationAcknowledgement([selectedAppointment]);
         } : undefined}
-        onBlockSlot={handleBlockSlot}
+        onBlockSlot={followUp ? undefined : handleBlockSlot}
         refreshTrigger={refreshTrigger}
         saving={savingAppointment}
       /></Suspense></ChunkErrorBoundary>}

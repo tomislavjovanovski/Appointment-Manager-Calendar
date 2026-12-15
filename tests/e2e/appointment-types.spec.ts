@@ -20,6 +20,47 @@ test('type resolution preserves translations and supports custom names, colors a
   expect(getAppointmentType('unknown', settings)).toEqual({ name: 'unknown', color: '#64748b' });
 });
 
+test('a remote booking invalidates an open slot without discarding patient input', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-10-26T09:10:00') });
+  let booked = false;
+  let checks = 0;
+  let reads = 0;
+  await page.route('**/api/schedule/revision', (route) => {
+    checks++;
+    return route.fulfill({ json: { appointmentsRevision: booked ? '2' : '1', settingsRevision: '1' } });
+  });
+  await page.route('**/api/settings', (route) => route.fulfill({ json: {
+    locale: 'en', startTime: '08:00', endTime: '18:00', workingDays: [1, 2, 3, 4, 5], timeSlotMinutes: 30,
+  } }));
+  await page.route('**/api/patients', (route) => route.fulfill({ json: [PATIENTS.alice] }));
+  await page.route('**/api/appointments', (route) => {
+    reads++;
+    return route.fulfill({ json: booked ? [{
+      id: 'remote', patientId: PATIENTS.alice.id, patientName: 'Alice Thornton', title: 'Remote',
+      startTime: new Date('2026-10-26T11:00:00').toISOString(), endTime: new Date('2026-10-26T11:30:00').toISOString(),
+      type: 'procedure', duration: 30, status: 'scheduled',
+    }] : [] });
+  });
+  await page.goto('/');
+  await page.locator('[data-slot-day="1"][data-slot-time="11:00"]').click();
+  await page.getByTestId('patient-first-name').fill('Draft');
+  const save = page.getByTestId('booking-submit-btn');
+  await expect(save).toBeEnabled();
+  const before = reads;
+  await page.clock.fastForward(61_000);
+  await expect.poll(() => reads).toBeGreaterThan(before);
+  await page.waitForLoadState('networkidle');
+  const after = reads;
+  await page.clock.fastForward(61_000);
+  await expect.poll(() => checks).toBeGreaterThanOrEqual(2);
+  booked = true;
+  await page.clock.fastForward(61_000);
+  await expect(save).toBeDisabled();
+  await expect(page.getByTestId('patient-first-name')).toHaveValue('Draft');
+  await expect(page.getByTestId('appointment-block')).toHaveCount(1);
+  expect(reads).toBe(after + 1);
+});
+
 test('reads started after an appointment update do not reuse an older in-flight response', async ({ page }) => {
   await page.route('**/api/settings', (route) => route.fulfill({ json: {
     locale: 'en', startTime: '08:00', endTime: '18:00', workingDays: [1, 2, 3, 4, 5],
@@ -348,6 +389,56 @@ for (const mobile of [false, true]) {
     failSettings = false;
     await error.getByRole('button', { name: 'Retry' }).click();
     await expect(calendar.getByTestId(mobile ? 'mobile-appointment' : 'appointment-block').filter({ hasText: 'Alice' })).toBeVisible();
+  });
+
+  test(`a follow-up keeps the patient but not clinical notes on ${mobile ? 'mobile' : 'desktop'}`, async ({ page }) => {
+    if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.setFixedTime(new Date('2026-10-26T09:10:00'));
+    let source = {
+      id: 'original', patientId: PATIENTS.alice.id, patientName: 'Alice Thornton', type: 'procedure',
+      title: 'Original', notes: 'Original notes', duration: 30, status: 'scheduled',
+      startTime: new Date('2026-10-26T11:00:00').toISOString(),
+      endTime: new Date('2026-10-26T11:30:00').toISOString(), createdAt: '2026-10-01',
+    };
+    const created: Record<string, unknown>[] = [];
+    await page.route('**/api/settings', (route) => route.fulfill({ json: {
+      locale: 'en', startTime: '08:00', endTime: '18:00', workingDays: [1, 2, 3, 4, 5], timeSlotMinutes: 30,
+    } }));
+    await page.route('**/api/patients', (route) => route.fulfill({ json: [PATIENTS.alice] }));
+    await page.route('**/api/appointments/original', (route) => {
+      source = { ...source, ...route.request().postDataJSON() };
+      return route.fulfill({ json: source });
+    });
+    await page.route('**/api/appointments', (route) => {
+      if (route.request().method() === 'POST') {
+        created.push({ ...route.request().postDataJSON(), id: 'follow-up' });
+        return route.fulfill({ status: 201, json: created[0] });
+      }
+      return route.fulfill({ json: [source, ...created] });
+    });
+    await page.goto('/');
+    await page.getByTestId(mobile ? 'mobile-appointment' : 'appointment-block').click();
+    await page.getByTestId('schedule-next').click();
+    const first = page.getByTestId('find-available-result').first();
+    await expect(first).toHaveAttribute('data-start', source.endTime);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('appointment-notes')).toHaveValue('Original notes');
+    await page.getByTestId('appointment-notes').fill('Saved only on original');
+    await page.getByTestId('schedule-next').click();
+    await page.getByTestId('confirm-booking-changes').click();
+    await page.getByRole('button', { name: '+1 week', exact: true }).click();
+    await expect(page.getByTestId('follow-up-from')).toHaveValue('2026-11-02');
+    const startTime = new Date('2026-11-02T08:00:00').toISOString();
+    await expect(first).toHaveAttribute('data-start', startTime);
+    await first.click();
+    await expect(page.getByTestId('selected-patient')).toContainText('Alice Thornton');
+    await expect(page.getByTestId('appointment-notes')).toHaveValue('');
+    await page.getByTestId('booking-submit-btn').click();
+    await expect(page.getByTestId('booking-dialog')).toBeHidden();
+    expect(source.notes).toBe('Saved only on original');
+    expect(created).toEqual([expect.objectContaining({
+      patientId: source.patientId, type: 'follow-up', duration: 45, status: 'scheduled', startTime, notes: '',
+    })]);
   });
 
   test(`finds and books the next available duration on ${mobile ? 'mobile' : 'desktop'}`, async ({ page }) => {

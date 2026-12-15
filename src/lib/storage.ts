@@ -60,6 +60,7 @@ const isJsonResponse = (response: Response) =>
 // API helper functions
 const pendingReads = new Map<string, Promise<unknown>>();
 
+let writeGeneration = 0;
 const apiCall = (endpoint: string, options: RequestInit = {}): Promise<any> => {
   const shareRead = (options.method ?? 'GET').toUpperCase() === 'GET' && !options.signal;
   const pending = shareRead ? pendingReads.get(endpoint) : undefined;
@@ -67,7 +68,10 @@ const apiCall = (endpoint: string, options: RequestInit = {}): Promise<any> => {
   const request = performApiCall(endpoint, options);
   if (!shareRead) {
     return request.then((result) => {
-      if ((options.method ?? 'GET').toUpperCase() !== 'GET') pendingReads.clear();
+      if ((options.method ?? 'GET').toUpperCase() !== 'GET') {
+        pendingReads.clear();
+        writeGeneration++;
+      }
       return result;
     });
   }
@@ -221,6 +225,19 @@ export const patientsStorage = {
   }
 };
 
+export interface ScheduleRevision {
+  appointmentsRevision: string;
+  settingsRevision: string;
+}
+
+export async function getScheduleRevision(): Promise<ScheduleRevision> {
+  const revision = await apiCall('/schedule/revision', { cache: 'no-store' });
+  if (typeof revision?.appointmentsRevision !== 'string' || typeof revision?.settingsRevision !== 'string') {
+    throw new Error('Invalid schedule revision');
+  }
+  return revision;
+}
+
 // Appointment storage operations
 export const appointmentsStorage = {
   getAll: async (): Promise<Appointment[]> => apiCall('/appointments') as Promise<Appointment[]>,
@@ -289,7 +306,7 @@ export const settingsStorage = {
     if (!forceFresh && cachedSettings && Date.now() - settingsCachedAt < 5_000) return cachedSettings;
     const revision = settingsRevision;
     const settings = normalizeSettings(await apiCall('/settings'));
-    if (revision !== settingsRevision && cachedSettings) return cachedSettings;
+    if (revision !== settingsRevision) return cachedSettings ?? settings;
     return cacheSettings(settings);
   },
   
@@ -311,6 +328,21 @@ export const settingsStorage = {
     return cacheSettings(saved);
   }
 };
+
+// A GET already in flight may predate the revision we just observed.
+export async function readUpdatedAppointments() {
+  pendingReads.delete('/appointments');
+  const generation = writeGeneration;
+  const appointments = await appointmentsStorage.getAll();
+  // Do not publish a snapshot that could undo a local save in the UI.
+  return generation === writeGeneration ? appointments : appointmentsStorage.getAll();
+}
+
+export function readUpdatedSettings() {
+  pendingReads.delete('/settings');
+  settingsRevision += 1;
+  return settingsStorage.get(true);
+}
 
 // Data management for export/import
 export const dataManagement = {

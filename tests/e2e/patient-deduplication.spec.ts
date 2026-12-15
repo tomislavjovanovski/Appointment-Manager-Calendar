@@ -9,7 +9,11 @@ test('closing clears patient names and suggestions before reopening, including p
   await page.getByTestId('new-appointment-btn').click();
   await page.getByTestId('patient-first-name').fill('Alice');
   await expect(page.getByTestId(`patient-name-match-${PATIENTS.alice.id}`)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('keep-editing').click();
+  await expect(page.getByTestId('patient-first-name')).toHaveValue('Alice');
   await page.getByTestId('cancel-booking-btn').click();
+  await page.getByTestId('confirm-booking-changes').click();
   await page.getByTestId('new-appointment-btn').click();
   await expect(page.getByTestId('patient-first-name')).toHaveValue('');
   await expect(page.getByTestId('patient-last-name')).toHaveValue('');
@@ -17,6 +21,7 @@ test('closing clears patient names and suggestions before reopening, including p
 
   await page.getByTestId('patient-last-name').fill('Thornton');
   await page.getByTestId('cancel-booking-btn').click();
+  await page.getByTestId('confirm-booking-changes').click();
   await page.getByTestId('new-appointment-btn').click();
   await expect(page.getByTestId('patient-last-name')).toHaveValue('');
   await expect(page.getByTestId('patient-name-matches')).toHaveCount(0);

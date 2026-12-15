@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/i18n';
-import { useCurrentAppointment } from '@/hooks/use-current-appointment';
+import { useSchedulerClock } from '@/hooks/use-scheduler-clock';
+import { useScheduleUpdates } from '@/hooks/use-schedule-sync';
 import { getAppointmentType, appointmentTypeLabel, appointmentBackgroundColor, darkenHexColor } from '@/lib/appointmentTypes';
 import { createScheduleSnapshot, SnapshotItem } from '@/lib/scheduleSnapshot';
 import { FindNextAvailableButton } from './FindNextAvailable';
@@ -28,12 +29,14 @@ interface MobileAgendaProps {
 export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointmentClick, refreshTrigger = 0, blockedSlots, onUnblockSlot, documentationReminderIds }: MobileAgendaProps) {
   const { dateFnsLocale, t, initialSettings } = useI18n();
   const [settings, setSettings] = useState<AppointmentSettings | null>(() => settingsStorage.getCached() ?? initialSettings);
-  const today = useMemo(() => startOfDay(new Date()), []);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const versions = useScheduleUpdates(setAppointments, setSettings);
+  const { now: clock, isCurrentAppointment } = useSchedulerClock(appointments, 15);
+  const dayStart = startOfDay(new Date(clock)).getTime();
+  const today = useMemo(() => new Date(dayStart), [dayStart]);
   const [selectedDate, setSelectedDate] = useState(today);
   const [weekStart, setWeekStart] = useState(() => startOfWeek(today, { weekStartsOn: 1 }));
   const initialDateAdjustedRef = useRef(false);
-  const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const isCurrentAppointment = useCurrentAppointment(appointments);
   const [patients, setPatients] = useState<Patient[] | null>(null);
   const [loading, setLoading] = useState(true);
   const hasLoaded = useRef(false);
@@ -66,6 +69,7 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
 
   useEffect(() => {
     let isMounted = true;
+    const started = { ...versions.current };
 
     if (!hasLoaded.current) setLoading(true);
     Promise.all([
@@ -77,9 +81,9 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
         if (isMounted) {
           hasLoaded.current = true;
           setLoadError(false);
-          setAppointments(data);
+          if (versions.current.appointments === started.appointments) setAppointments(data);
           setPatients(patientRecords);
-          if (settingsData) setSettings(settingsData);
+          if (settingsData && versions.current.settings === started.settings) setSettings(settingsData);
         }
       })
       .catch((error) => {
@@ -93,7 +97,7 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
     return () => {
       isMounted = false;
     };
-  }, [refreshTrigger, retry]);
+  }, [refreshTrigger, retry, versions]);
 
   const workingDays = currentSettings?.workingDays;
   const visibleDates = useMemo(() => {
@@ -111,14 +115,15 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
   const isFullDay = (date: Date) => Boolean(currentSettings) && !loading && isWorkingDay(date) &&
     !isBefore(date, today) && getFreeGaps(date, currentSettings!, appointments).length === 0;
 
-  const now = new Date();
+  const now = new Date(clock);
   const getDaySlots = (date: Date) => {
     if (!currentSettings || !isWorkingDay(date) || isBefore(date, today)) return [];
     const notBefore = isSameDay(date, now) ? now : undefined;
     return splitIntoSlots(getFreeGaps(date, currentSettings, appointments, notBefore));
   };
+  const firstAvailableStart = Math.ceil(clock / 900_000) * 900_000;
   const daySchedules = useMemo(() => {
-    const now = new Date();
+    const notBefore = new Date(firstAvailableStart);
     return new Map(agendaDates.map((date) => {
       const dayAppointments = appointments
         .filter((appointment) => isSameDay(new Date(appointment.startTime), date))
@@ -126,8 +131,8 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
       const working = !currentSettings || currentSettings.workingDays.includes(date.getDay());
       const freeGaps = currentSettings && working && !isBefore(date, today)
         ? getFreeGaps(date, currentSettings, appointments) : [];
-      const gaps = splitIntoSlots(isSameDay(date, now) && currentSettings
-        ? getFreeGaps(date, currentSettings, appointments, now) : freeGaps);
+      const gaps = splitIntoSlots(isSameDay(date, today) && currentSettings
+        ? getFreeGaps(date, currentSettings, appointments, notBefore) : freeGaps);
       const timeline = [
         ...dayAppointments.map((appointment) => ({ kind: 'appointment' as const, start: new Date(appointment.startTime), appointment })),
         ...gaps.map((gap) => ({ kind: 'gap' as const, start: gap.start, end: gap.end })),
@@ -139,7 +144,7 @@ export function MobileAgenda({ onCreateAppointment, onFindAvailable, onAppointme
         full: Boolean(currentSettings) && !loading && working && !isBefore(date, today) && freeGaps.length === 0,
       }];
     }));
-  }, [agendaDates, appointments, blockedSlots, currentSettings, loading, today]);
+  }, [agendaDates, appointments, blockedSlots, currentSettings, loading, today, firstAvailableStart]);
 
   const patientsById = useMemo(() => new Map(patients?.map((patient) => [patient.id, patient])), [patients]);
   const scrollToDate = (date: Date) => {

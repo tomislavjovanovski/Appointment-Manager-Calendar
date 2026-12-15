@@ -41,6 +41,14 @@ The [Vite build](../vite.config.ts) removes copied `public/data` from `dist/`. V
 
 Keep tested private backups and restrict filesystem access. Automatic backups and a general in-app backup/restore workflow are not implemented.
 
+### Schedule freshness and conflicts
+
+Authenticated `GET /api/schedule/revision` returns `{"appointmentsRevision":"…","settingsRevision":"…"}` with `Cache-Control: no-store`. Compare each opaque string for equality and reload the corresponding resource on change. Each worker stats both files without reading their contents. File identity, size and high-resolution timestamps detect atomic replacements and ordinary edits. These are hints, not ordered versions or an atomic snapshot: metadata-only changes can trigger refreshes and indistinguishable metadata can hide changes.
+
+Appointment POST and PUT check new or changed intervals, including future reactivation. Cancelled visits release time; all other statuses and blocked intervals occupy it. Adjacent intervals are allowed. Adding a block over a booking also conflicts. On `409 {"error":"…"}`, refresh before choosing another slot. Unchanged historic documentation/status edits remain possible. Direct datastore imports without an API cutoff can retain legacy overlaps. This does not enforce working hours or prevent stale same-record or whole-settings replacements.
+
+All workers must share a filesystem supporting exclusive creation and atomic rename. Patient, appointment and settings mutations use `appointments.json.lock` in the data directory. External editors do not participate. Contention can time out after five seconds (500, not a slot conflict). A crash can leave the lock behind: **stop all workers**, verify no writer is active, remove only the orphaned lock and restart. Never remove a live lock or restore lock files from backup.
+
 ## Environment configuration
 
 | Variable | Purpose / default |

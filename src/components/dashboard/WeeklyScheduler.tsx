@@ -13,7 +13,8 @@ import { getDayHours, isBlockedSlot, parseTimeMinutes } from '@/lib/appointmentA
 import { useToast } from '@/hooks/use-toast';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
-import { useCurrentAppointment } from '@/hooks/use-current-appointment';
+import { useSchedulerClock } from '@/hooks/use-scheduler-clock';
+import { useScheduleUpdates } from '@/hooks/use-schedule-sync';
 import { getAppointmentTypes, getAppointmentType, appointmentTypeLabel, appointmentBackgroundColor, darkenHexColor } from '@/lib/appointmentTypes';
 
 const SCHEDULER_ZOOM = 44 / 60;
@@ -32,7 +33,6 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
   const { toast } = useToast();
   const { t, dateFnsLocale, initialSettings } = useI18n();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const isCurrentAppointment = useCurrentAppointment(appointments);
   const [patients, setPatients] = useState<Patient[] | null>(null);
   const [patientsFailed, setPatientsFailed] = useState(false);
   const [draggingEventId, setDraggingEventId] = useState<string | null>(null);
@@ -45,11 +45,13 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
   const hasLoaded = useRef(false);
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const versions = useScheduleUpdates(setAppointments, setSettings);
 
   useEffect(() => {
     if (blockedSlots) setSettings((current: any) => ({ ...current, blockedSlots }));
   }, [blockedSlots]);
   const currentSettings = blockedSlots ? { ...settings, blockedSlots } : settings;
+  const step = typeof currentSettings.timeSlotMinutes === 'number' ? currentSettings.timeSlotMinutes : 30;
   const [viewDate, setViewDate] = useState<Date>(() => new Date());
 
   const weekStart = useMemo(
@@ -85,6 +87,7 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
 
   useEffect(() => {
     let isMounted = true;
+    const started = { ...versions.current };
 
     const loadData = async () => {
       // The grid does not wait for the patient directory: appointments carry the patient name the server
@@ -109,8 +112,8 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
         if (isMounted) {
           hasLoaded.current = true;
           setLoadError(false);
-          setAppointments(appointmentsData);
-          setSettings(settingsData);
+          if (versions.current.appointments === started.appointments) setAppointments(appointmentsData);
+          if (versions.current.settings === started.settings) setSettings(settingsData);
         }
       } catch (error) {
         console.warn('Scheduler: failed to load data.', error);
@@ -129,7 +132,7 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
     return () => {
       isMounted = false;
     };
-  }, [refreshTrigger, initialSettings, retry]);
+  }, [refreshTrigger, initialSettings, retry, versions]);
 
   const patientsById = useMemo(() => {
     const result = new Map<string, Patient>();
@@ -139,7 +142,12 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
     return result;
   }, [patients]);
 
-  const appointmentEvents = appointments
+  const weekAppointments = useMemo(() => appointments.filter((appointment: any) =>
+    Date.parse(appointment.startTime || appointment.start) <= weekEnd.getTime() &&
+    Date.parse(appointment.endTime || appointment.end) >= weekStart.getTime()
+  ), [appointments, weekStart, weekEnd]);
+  const { isCurrentAppointment } = useSchedulerClock(weekAppointments, step);
+  const visibleAppointments = weekAppointments
     .map((apt: any) => {
       try {
         // Handle both startTime/endTime (new) and start/end (old) field names
@@ -199,7 +207,6 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
   const latestEnd = dayHourRanges.length ? Math.max(...dayHourRanges.map((range) => range.end)) : 17 * 60;
   const startHour = Math.floor(earliestStart / 60);
   const endHour = Math.ceil(latestEnd / 60);
-  const visibleAppointments = appointmentEvents.filter((event) => event.start <= weekEnd && event.end >= weekStart);
   const visibleStartHour = Math.min(startHour, ...visibleAppointments.map((event) =>
     event.start.toDateString() === event.end.toDateString() ? event.start.getHours() : 0
   ));
@@ -208,7 +215,6 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
       ? Math.ceil(event.end.getHours() + event.end.getMinutes() / 60)
       : 24
   ));
-  const step = typeof currentSettings.timeSlotMinutes === 'number' ? currentSettings.timeSlotMinutes : 30;
   const schedulerHeight = 600;
   const rowCount = Math.ceil((visibleEndHour - visibleStartHour) * 60 / step);
   const slotHeight = Math.ceil(Math.max(schedulerHeight / rowCount, 60));

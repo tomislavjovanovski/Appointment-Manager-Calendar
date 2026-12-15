@@ -14,7 +14,7 @@ This suite follows **risk-based testing**: effort is proportional to business im
 
 **Not covered here** (intentional):
 - Visual regression (add Percy/Argos if design system matures)
-- Performance benchmarks (add k6 when moving off LocalStorage)
+- Backend load testing (the calendar benchmarks below isolate frontend performance)
 - Accessibility (add axe-playwright per component)
 
 ---
@@ -80,6 +80,32 @@ The `concurrency` Playwright project sets `fullyParallel: false`. The multi-cont
 `apiMockHelper` uses per-page `page.route()`. When the page/context closes, the mock dies with it. No global mock state leaks between tests.
 
 ---
+
+### Calendar benchmarks (every pushed commit, reporting only)
+
+Every branch push runs one benchmark job per commit in the push, even when several
+commits are pushed together. Use **Actions → Calendar benchmarks → Run workflow**
+to rerun the selected branch's latest commit manually.
+This separate Chromium job serves a production build with in-memory API responses,
+no credentials or clinic files. It runs serially at 1440×900, Monday 09:00 UTC,
+with 1,000, 5,000 and 20,000 synthetic appointments and matching patient counts.
+Each dataset keeps 50 visits in each of two working weeks and varies historical volume.
+
+Each size gets 20 paired journeys: a fresh browser context (cold), then a repeat
+navigation in that context with the same initial records and browser cache (warm).
+Times include Playwright input and waits for visible UI results. Save ends at the
+mock POST response; refresh ends when the created event appears. These are not
+backend latency measurements. API counts cover requests started within each timed
+step, excluding untimed setup and navigation back.
+
+Open the workflow **Summary → Calendar performance** for per-interaction p50 and
+p95 changes against the last successful run on the same branch. Within a push,
+each subsequent commit compares against the previous commit. Changes within
+±5% count as stable to reduce runner noise. Missing or expired results, different
+Chromium versions or sample counts start a new baseline. The 14-day
+`calendar-benchmarks-<commit SHA>` artifact contains JSON
+summaries and raw samples with request methods and paths. No timing or request
+threshold fails CI; broken journeys or harness failures still fail the benchmark job.
 
 ### Running the Suite
 
