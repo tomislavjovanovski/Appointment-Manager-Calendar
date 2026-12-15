@@ -83,10 +83,11 @@ The `concurrency` Playwright project sets `fullyParallel: false`. The multi-cont
 
 ### Calendar benchmarks (every pushed commit, reporting only)
 
-Every branch push runs one benchmark job per commit in the push, even when several
-commits are pushed together. Use **Actions → Calendar benchmarks → Run workflow**
-to rerun the selected branch's latest commit manually.
-This separate Chromium job serves a production build with in-memory API responses,
+**CI/CD Pipeline** runs one benchmark job per pushed commit on every branch.
+On `main` and `develop`, it runs alongside lint, build and E2E without gating
+deployment. Pull request checks don't repeat the push benchmarks. Use
+**Actions → CI/CD Pipeline → Run workflow** to benchmark just the selected
+branch's latest commit manually. The Chromium job serves a production build with in-memory API responses,
 no credentials or clinic files. It runs serially at 1440×900, Monday 09:00 UTC,
 with 1,000, 5,000 and 20,000 synthetic appointments and matching patient counts.
 Each dataset keeps 50 visits in each of two working weeks and varies historical volume.
@@ -148,11 +149,12 @@ npx playwright test tests/e2e/documentation-reminders.spec.ts tests/e2e/appointm
 ```
 
 The browser suite uses mocked persisted appointments and a controlled clock in
-`Europe/Skopje`, covering desktop-only gentle banners, mobile pencil indicators
-without banners, end-of-day counts behind review, review filters, note saves,
+`Europe/Skopje`, covering the desktop sidebar notes card, mobile pencil indicators,
+resizing an open review dialog to mobile width, review filters, note saves,
 return/refetch, session dismissal, persistent review, failed acknowledgement,
-today-only reminders across midnight, scheduled-end reminders during empty slots, and the transition
-from an individual banner to one end-of-day summary without polling. Unit tests additionally exercise
+today-only reminders across midnight and scheduled-end reminders during empty slots.
+After the first schedule reconciliation, unchanged revisions must not trigger
+additional appointment downloads. Unit tests additionally exercise
 simultaneous starts, gaps, overlaps, legacy records, future exclusions, reminders
 for all statuses (including cancelled/no-show) without automatic completion,
 UTC/local-day differences in positive and negative offsets, and DST boundaries.

@@ -509,9 +509,15 @@ for (const mobile of [false, true]) {
     await page.getByTestId(`patient-name-match-${PATIENTS.alice.id}`).click();
     blockedEnd = new Date('2026-10-26T11:30:00');
     await page.getByTestId('booking-submit-btn').click();
-    await expect(page.getByTestId('booking-dialog')).toContainText('Choose an available start time for this duration.');
+    await expect(page.getByTestId('error-slot-conflict')).toContainText('Choose an available start time for this duration.');
+    await expect(page.getByTestId('available-starts')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.getByTestId('booking-submit-btn')).toBeDisabled();
     expect(records).toHaveLength(1);
     blockedEnd = new Date('2026-10-26T10:30:00');
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.getByTestId('booking-submit-btn')).toBeEnabled();
+    await expect(page.getByTestId('selected-patient')).toContainText('Alice Thornton');
+    await expect(page.getByTestId('appointment-start-input')).toHaveValue('26/10/2026 10:45');
     await page.getByTestId('booking-submit-btn').click();
     await expect(page.getByTestId('booking-dialog')).toBeHidden();
     expect(records[1].startTime).toBe(new Date('2026-10-26T10:45:00').toISOString());

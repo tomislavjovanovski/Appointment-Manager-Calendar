@@ -1,16 +1,12 @@
 name: Calendar benchmarks
 
-on:
-  push:
-    branches: ['**']
-  workflow_dispatch:
+on: workflow_call
 
 permissions:
   contents: read
 
 jobs:
   benchmark:
-    if: github.event.deleted != true
     strategy:
       fail-fast: false
       matrix:
@@ -58,9 +54,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          previous=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/calendar-benchmarks.yml/runs" \
+          previous=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
             -f branch="$GITHUB_REF_NAME" -f status=success -F per_page=100 \
-            --jq "[.workflow_runs[] | select(.run_number < $GITHUB_RUN_NUMBER)] | max_by(.run_number) | select(.) | [.id,.head_sha] | @tsv")
+            --jq "[.workflow_runs[] | select(.event != \"pull_request\" and .run_number < $GITHUB_RUN_NUMBER)] | max_by(.run_number) | select(.) | [.id,.head_sha] | @tsv")
           if [[ -n "$previous" ]]; then
             read -r run sha <<< "$previous"
             artifact="calendar-benchmarks-$sha"

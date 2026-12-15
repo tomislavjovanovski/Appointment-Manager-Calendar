@@ -392,7 +392,7 @@ test('reminders expire at midnight without losing an open review draft', async (
   await expect.poll(() => state.records[0].notes).toBe('Still editing');
 });
 
-test('scheduled-end reminders appear during empty slots without periodic appointment requests', async ({ page }) => {
+test('scheduled-end reminders appear without repeated appointment downloads after initial sync', async ({ page }) => {
   await page.clock.install({ time: at('09:15') });
   const state = await mockAppointments(page, [
     appointment('latest', '09:00'), appointment('next', '11:00', { status: 'scheduled' }),
@@ -400,12 +400,20 @@ test('scheduled-end reminders appear during empty slots without periodic appoint
   await page.goto('/');
   await expect(page.getByTestId('appointment-block')).toHaveCount(2);
   await expect(page.getByTestId('latest-documentation-banner')).toHaveCount(0);
+  // The first revision check reconciles the initial snapshot once.
+  const reconciled = page.waitForResponse('**/api/appointments');
+  await page.clock.fastForward(61_000);
+  await reconciled;
+  await page.waitForLoadState('networkidle');
   const reads = state.reads;
-  await page.clock.fastForward('15:00');
+  const revision = page.waitForResponse('**/api/schedule/revision');
+  await page.clock.fastForward('14:00');
+  await revision;
   await expect(page.getByTestId('pending-note-count')).toHaveText('1');
   await expect(cardById(page, 'latest').getByTestId('previous-documentation-reminder')).toBeVisible();
   expect(state.reads).toBe(reads);
   await page.clock.fastForward('01:30:00');
+  await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('pending-note-count')).toHaveText('1');
   await expect(cardById(page, 'latest').getByTestId('previous-documentation-reminder')).toBeVisible();
   expect(state.reads).toBe(reads);
@@ -527,14 +535,18 @@ test('partial bulk save failure retains remaining drafts and retry does not resa
 });
 
 test('notes modal remains usable at mobile size with a long list and acknowledgement keeps drafts', async ({ page }) => {
-  await page.clock.setFixedTime(at('19:00'));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.clock.install({ time: at('19:00') });
   const state = await mockAppointments(page, Array.from({ length: 15 }, (_, index) =>
     appointment(`record-${index}`, `${String(8 + Math.floor(index / 2)).padStart(2, '0')}:${index % 2 ? '30' : '00'}`)));
   await page.goto('/');
+  await expect(page.getByTestId('pending-note-count')).toHaveText('15');
   await page.getByTestId('review-documentation').click();
-  await page.setViewportSize({ width: 375, height: 667 });
   const dialog = page.getByTestId('documentation-dialog');
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 667 });
   const fields = dialog.getByTestId('documentation-note');
+  await expect(fields).toHaveCount(15);
   await fields.first().fill('Keep this draft');
   await dialog.getByTestId('acknowledge-documentation').click();
   await expect(dialog.getByTestId('acknowledge-documentation')).toHaveCount(0, { timeout: 15_000 });

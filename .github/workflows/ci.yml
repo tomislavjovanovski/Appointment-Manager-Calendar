@@ -2,15 +2,25 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [main, develop]
+    branches: ['**']
   pull_request:
     branches: [main, develop]
+  workflow_dispatch:
 
 env:
   NODE_VERSION: '18'
 
 jobs:
+  performance:
+    name: Calendar performance
+    if: github.event_name != 'pull_request' && github.event.deleted != true
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/calendar-benchmarks.yml
+
   lint:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && !github.event.deleted && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))
     name: Lint & Type Check
     runs-on: ubuntu-latest
     steps:
