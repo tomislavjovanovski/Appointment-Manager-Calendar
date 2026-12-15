@@ -6537,5 +6537,18 @@
     "type": "procedure",
     "status": "scheduled",
     "notes": "123"
+  },
+  {
+    "id": "1c239fd4-f874-422d-b3d5-bfbdaf9d2ca2",
+    "createdAt": "2026-12-15T09:00:37.095Z",
+    "patientId": "20d5119d-d7ea-46cc-90fe-5c0bbf53e5ff",
+    "patientName": "sdfgsdds",
+    "title": "Процедура",
+    "startTime": "2026-12-15T08:30:00.000Z",
+    "endTime": "2026-12-15T09:00:00.000Z",
+    "duration": 30,
+    "type": "procedure",
+    "status": "scheduled",
+    "notes": ""
   }
 ]

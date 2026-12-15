@@ -39,7 +39,7 @@ It is a tool for dental teams, not a patient-facing dentist directory or a clini
 
 **Calendar and appointments**
 - Create appointments for new or existing patients.
-- Clicking a free slot opens booking with that date and start time selected. The core booking dialog is loaded with the dashboard; secondary screens remain lazy-loaded.
+- Hover over an open desktop slot to see **+ Add appointment**. Click to open booking with that start selected. The form highlights the available date and time range and confirms a selected patient in teal.
 - Edit, delete, and drag appointments to reschedule on desktop.
 - On desktop, the same header keeps navigation, Find next available and New appointment accessible across Calendar, Patients, Statistics and Settings. Add patient stays on the Patients page.
 - Shared dialogs and menus fade without moving the content. The system reduced-motion preference disables these fades and control transitions.
@@ -53,9 +53,9 @@ It is a tool for dental teams, not a patient-facing dentist directory or a clini
 - New bookings highlight the empty first-name field and focus it on desktop. On touch devices, tap to open the keyboard.
 - Search existing patients when booking. Unique matches are reused without overwriting patient details; ambiguous matches require selection.
 - Availability guidance considers working days, working hours, existing appointments, and one-off unavailable slots.
-- Find up to the first 10 available appointment times for a selected duration within 60 calendar days, including today. Suggested times are not reserved; availability is checked again when booking.
+- Find up to the first 10 available appointment times for a selected duration within 60 calendar days, including today. Results are grouped by date, with Today and Tomorrow labels and the earliest slot highlighted. Suggested times are not reserved; availability is checked again when booking.
 - If the schedule cannot load, desktop and mobile show an error and retry action instead of an empty calendar.
-- Documentation reminders: subtle pencil indicators and a gentle desktop-only note prompt beside the calendar dates.
+- Documentation reminders: pencil indicators and a clickable orange **No notes** card grouped closely below **Today** on desktop. A thin line separates this pair from **This Week** while notes are missing.
 
 Category changes are reflected in booking, calendars, history, legends, and statistics. Existing category IDs and appointment dates/durations remain unchanged. Unedited built-in names follow the selected language; edited and custom names are shared across both languages. Category deletion is not supported.
 
@@ -64,13 +64,11 @@ Availability guidance is not an atomic reservation or a complete server-side ove
 **Documentation reminders**
 - A note is meaningful when it contains non-whitespace text. Existing notes are never filled or changed automatically.
 - Documentation reminders apply to all statuses: `scheduled`, `completed`, `cancelled`, and `no-show`. Appointments qualify only after their scheduled end; elapsed time never changes a status. Cancellation/no-show notes can be recorded without implying treatment was performed.
-- Both the pencil and desktop **Edit notes** banner become eligible as soon as an appointment's scheduled time ends, including during empty slots. The banner targets the most recent eligible missing note, falling back to earlier appointments when newer notes are saved or reviewed.
-- After the day's last scheduled appointment ends, the end-of-day **Review notes** banner replaces the individual prompt; pencils remain available on ended appointments.
+- Click **No notes** to add missing notes without leaving the current screen. **2/5** means two of the five appointments that have ended today lack notes. The count updates after each scheduled end and save, and disappears when no notes are missing. Current and future appointments are excluded from the review and its counts.
 - Reminders are limited to appointments starting today in the device/browser's local timezone. They stop at midnight, including for overnight appointments that started the previous day. Older appointments remain available for manual editing.
 - **Review notes** opens a modal styled like the appointment form, without navigating or filtering the calendar. It shows today's total, explicitly completed, with-notes and without-notes counts. Each undocumented appointment has its date, patient, type and status on the left (40%) and a two-line notes field on the right (60%). **Save all notes** saves non-blank entries together; existing notes, blank fields, statuses and scheduled times are unchanged. Saved rows leave the pending list; failed and unsaved entries retain their drafts for retry. A status change alone does not resolve a missing note.
-- **Dismiss** hides the latest-appointment prompt, or quiets the end-of-day banner for the current application session, without writing appointment data. Its review action remains accessible. **Mark reminder reviewed** persists an optional `documentationReviewedAt` timestamp separately from notes and status. Reviewed appointments still count as undocumented until notes are saved.
+- **Dismiss** mutes the current group of reminders for the session without writing appointment data. The card remains clickable. **Mark reminder reviewed** persists an optional `documentationReviewedAt` timestamp separately from notes and status. Reviewed appointments still count as undocumented until notes are saved.
 - Mobile keeps subtle pencil indicators only; no banner or end-of-day notification is shown.
-- Desktop banners use a light orange background for individual note prompts and a stronger orange background for end-of-day review. Dismissed/reviewed end-of-day reminders stay muted, with their review action accessible.
 - Reminder logic runs at the next appointment start/end or local midnight, after data changes, and when opening/returning to the app. It does not poll data or recalculate every second. No notification service, sounds, modal prompts, or background job is involved.
 - Note/status edits to an unchanged booking are allowed even if that existing booking overlaps another appointment or is outside current working hours. Actual scheduling changes still use normal availability validation.
 

@@ -60,7 +60,7 @@ for (const mobile of [false, true]) {
       await expect(currentCard).toHaveAttribute('data-current', 'true');
       await expect(currentCard.getByRole('img', { name: 'Appointment in progress' })).toBeVisible();
       await expect(currentCard.getByTestId('previous-documentation-reminder')).toHaveCount(0);
-      await expect(page.getByTestId('documentation-summary')).toHaveCount(0);
+      await expect(page.getByTestId('documentation-summary')).toHaveCount(mobile ? 0 : 1);
       await previousCard.click();
       await page.getByTestId('appointment-notes').fill('Treatment documented');
       await page.getByTestId('booking-submit-btn').click();
@@ -84,10 +84,9 @@ for (const mobile of [false, true]) {
       await expect(pencil).toHaveCount(0);
       await page.clock.fastForward('01:00');
       await expect(pencil).toBeVisible();
-      const banner = page.getByTestId('latest-documentation-banner');
-      if (mobile) await expect(banner).toBeHidden();
-      else await expect(banner).toBeVisible();
-      await expect(page.getByTestId('documentation-summary')).toHaveCount(0);
+      await expect(page.getByTestId('latest-documentation-banner')).toHaveCount(0);
+      if (mobile) await expect(page.getByTestId('documentation-summary')).toHaveCount(0);
+      else await expect(page.getByTestId('pending-note-count')).toHaveText('1');
       await expect(cardById(page, 'later', mobile).getByTestId('previous-documentation-reminder')).toHaveCount(0);
       expect(state.updates).toEqual([]);
       expect(state.records).toEqual(before);
@@ -121,8 +120,10 @@ for (const mobile of [false, true]) {
         await expect(cardById(page, 'missing-one', true).getByTestId('previous-documentation-reminder')).toBeVisible();
         return;
       }
-      await expect(summary).toContainText('2 appointments could use a note');
-      await expect(summary).toHaveCSS('background-color', 'rgb(254, 215, 170)');
+      await expect(summary.getByTestId('pending-note-count')).toHaveText('2');
+      await expect(summary).toContainText('2/5');
+      await expect(summary.getByTestId('review-documentation')).toHaveAccessibleName(/missing notes for 2 of 5 appointments that have ended/);
+      await expect(summary).toHaveAttribute('data-dismissed', 'false');
       await expect(summary.getByTestId('documentation-counts')).toHaveCount(0);
       await summary.getByTestId('review-documentation').click();
       const dialog = page.getByTestId('documentation-dialog');
@@ -166,18 +167,18 @@ test('existing notes and overlapping current appointments never get a new remind
   await expect(cardById(page, 'overlapping').getByTestId('previous-documentation-reminder')).toBeVisible();
 });
 
-test('summary is gated until the last appointment ends and appears on a later opening', async ({ page }) => {
+test('sidebar count increases at the last scheduled end and survives reopening', async ({ page }) => {
   await page.clock.install({ time: at('10:29') });
   await mockAppointments(page, [appointment('previous', '09:00'), appointment('last', '10:00')]);
   await page.goto('/');
   await expect(page.getByTestId('appointment-block')).toHaveCount(2);
-  await expect(page.getByTestId('documentation-summary')).toHaveCount(0);
+  await expect(page.getByTestId('pending-note-count')).toHaveText('1');
   await page.clock.fastForward('01:00');
-  await expect(page.getByTestId('documentation-summary')).toHaveCount(1);
+  await expect(page.getByTestId('pending-note-count')).toHaveText('2');
   await expect(page.getByTestId('latest-documentation-banner')).toHaveCount(0);
   await expect(cardById(page, 'last').getByTestId('previous-documentation-reminder')).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId('documentation-summary')).toContainText('2 appointments could use a note');
+  await expect(page.getByTestId('pending-note-count')).toHaveText('2');
 });
 
 test('dismissal is non-blocking, survives refetches within the session, and never changes appointments', async ({ page }) => {
@@ -187,9 +188,10 @@ test('dismissal is non-blocking, survives refetches within the session, and neve
   const state = await mockAppointments(page, records);
   await page.goto('/');
   const summary = page.getByTestId('documentation-summary');
+  const activeColor = await summary.evaluate((element) => getComputedStyle(element).backgroundColor);
   await summary.getByTestId('dismiss-documentation').click();
   await expect(summary).toHaveAttribute('data-dismissed', 'true');
-  await expect(summary).not.toHaveCSS('background-color', 'rgb(254, 215, 170)');
+  await expect(summary).not.toHaveCSS('background-color', activeColor);
   const reads = state.reads;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect.poll(() => state.reads).toBeGreaterThan(reads);
@@ -307,20 +309,25 @@ test('desktop gently guides users through previous missing notes, even when newe
     appointment('next', '11:00', { status: 'scheduled' }),
   ]);
   await page.goto('/');
-  const banner = page.getByTestId('calendar-date-controls').getByTestId('latest-documentation-banner');
-  await expect(banner).toHaveCount(1);
-  await expect(banner).toHaveCSS('background-color', 'rgb(255, 237, 213)');
-  await expect(banner).toContainText('The scheduled time with Alice Thornton has ended. You can add a note.');
+  const notes = page.getByTestId('desktop-sidebar').getByTestId('documentation-summary');
+  await expect(page.getByTestId('calendar-date-controls').getByTestId('latest-documentation-banner')).toHaveCount(0);
+  await expect(notes.locator('xpath=preceding-sibling::*[1]')).toContainText('Today');
+  await expect(notes.getByTestId('pending-note-count')).toHaveText('2');
+  await expect(notes).toContainText('2/2');
   await expect(cardById(page, 'latest').getByTestId('previous-documentation-reminder')).toBeVisible();
-  await expect(page.getByTestId('documentation-summary')).toHaveCount(0);
-  await banner.getByTestId('edit-latest-documentation').click();
+  await notes.getByTestId('review-documentation').click();
+  await expect(page.getByTestId('pending-documentation-appointment')).toHaveCount(2);
+  await expect(page.getByTestId('documentation-dialog')).not.toContainText('next');
+  await page.getByTestId('close-documentation').click();
+  await cardById(page, 'latest').click();
   await expect(page.getByTestId('appointment-title-input')).toHaveValue('latest');
   await page.getByTestId('appointment-notes').fill('Documented');
   await page.getByTestId('booking-submit-btn').click();
   await expect(page.getByTestId('booking-dialog')).toBeHidden();
   await expect(cardById(page, 'latest').getByTestId('previous-documentation-reminder')).toHaveCount(0);
-  await expect(banner).toHaveCount(1);
-  await banner.getByTestId('edit-latest-documentation').click();
+  await expect(notes.getByTestId('pending-note-count')).toHaveText('1');
+  await expect(notes).toContainText('1/2');
+  await cardById(page, 'older').click();
   await expect(page.getByTestId('appointment-title-input')).toHaveValue('older');
   await page.getByTestId('cancel-booking-btn').click();
   expect(state.records[0].notes).toBe('');
@@ -335,10 +342,10 @@ test('latest-ended dismissal survives navigation without changing clinical data 
   const records = [appointment('latest', '09:00'), appointment('next', '11:00')];
   const state = await mockAppointments(page, records);
   await page.goto('/');
-  await page.getByTestId('latest-documentation-banner').getByTestId('dismiss-documentation').click();
-  await expect(page.getByTestId('latest-documentation-banner')).toHaveCount(0);
+  await page.getByTestId('dismiss-documentation').click();
+  await expect(page.getByTestId('documentation-summary')).toHaveAttribute('data-dismissed', 'true');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(page.getByTestId('latest-documentation-banner')).toHaveCount(0);
+  await expect(page.getByTestId('documentation-summary')).toHaveAttribute('data-dismissed', 'true');
   expect(state.updates).toEqual([]);
   expect(state.records[0].notes).toBe('');
   expect(state.records[0].status).toBe('completed');
@@ -394,17 +401,17 @@ test('scheduled-end reminders appear during empty slots without periodic appoint
   await expect(page.getByTestId('latest-documentation-banner')).toHaveCount(0);
   const reads = state.reads;
   await page.clock.fastForward('15:00');
-  await expect(page.getByTestId('latest-documentation-banner')).toBeVisible();
+  await expect(page.getByTestId('pending-note-count')).toHaveText('1');
   await expect(cardById(page, 'latest').getByTestId('previous-documentation-reminder')).toBeVisible();
   expect(state.reads).toBe(reads);
   await page.clock.fastForward('01:30:00');
-  await expect(page.getByTestId('latest-documentation-banner')).toBeVisible();
+  await expect(page.getByTestId('pending-note-count')).toHaveText('1');
   await expect(cardById(page, 'latest').getByTestId('previous-documentation-reminder')).toBeVisible();
   expect(state.reads).toBe(reads);
 });
 
 for (const status of ['scheduled', 'completed', 'cancelled', 'no-show'] as const) {
-  test(`ended ${status} appointment receives a banner and pencil and note saving preserves status`, async ({ page }) => {
+  test(`ended ${status} appointment receives a sidebar reminder and pencil and note saving preserves status`, async ({ page }) => {
     await page.clock.setFixedTime(at('10:05'));
     const target = appointment('target', '09:00', { status, type: 'prosthetics-orthodontics' });
     const state = await mockAppointments(page, [
@@ -413,9 +420,9 @@ for (const status of ['scheduled', 'completed', 'cancelled', 'no-show'] as const
     await page.goto('/');
     const card = cardById(page, 'target');
     await expect(card.getByTestId('previous-documentation-reminder')).toBeVisible();
-    const banner = page.getByTestId('latest-documentation-banner');
-    await expect(banner).toBeVisible();
-    await banner.getByTestId('edit-latest-documentation').click();
+    const banner = page.getByTestId('documentation-summary');
+    await expect(banner.getByTestId('pending-note-count')).toHaveText('1');
+    await card.click();
     await expect(page.getByTestId('appointment-title-input')).toHaveValue('target');
     await page.getByTestId('appointment-notes').fill('Recorded appointment outcome');
     await page.getByTestId('booking-submit-btn').click();
@@ -443,7 +450,7 @@ test('all ended statuses without notes are listed together in end-of-day review 
   ]);
   const before = structuredClone(state.records);
   await page.goto('/');
-  await expect(page.getByTestId('documentation-summary')).toContainText('4 appointments could use a note');
+  await expect(page.getByTestId('pending-note-count')).toHaveText('4');
   await expect(cardById(page, 'cancelled').getByTestId('previous-documentation-reminder')).toBeVisible();
   await page.getByTestId('review-documentation').click();
   await expect(page.getByTestId('documentation-counts')).toHaveText('Appointments: 4 · Completed: 1 · With notes: 0 · Without notes: 4');

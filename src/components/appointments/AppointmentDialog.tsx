@@ -86,8 +86,13 @@ function FreeStartTimes({ day, slots, starts, duration, availableDurations, load
   const selectedEnd = addMinutes(day, duration);
   return (
     <div className="w-full space-y-2 pb-1" data-testid="available-starts" aria-busy={loading}>
-      <p className={cn('text-sm font-medium', error && 'text-destructive')} role={error ? 'alert' : loading ? 'status' : undefined}>
+      <p className={cn('flex flex-wrap items-center justify-between gap-1 text-sm font-medium', error && 'text-destructive')} role={error ? 'alert' : loading ? 'status' : undefined}>
         {t(error ? 'appointment.availabilityFailed' : loading ? 'appointment.loadingAvailability' : 'appointment.availableTimes')}
+        {selectedIsAvailable && (
+          <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold tabular-nums text-primary" data-testid="selected-time-range">
+            {format(day, 'dd/MM/yyyy · HH:mm')} – {format(selectedEnd, 'HH:mm')}
+          </span>
+        )}
       </p>
       <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(3.25rem,1fr))] gap-1.5">
         {slots.map((start) => {
@@ -104,7 +109,8 @@ function FreeStartTimes({ day, slots, starts, duration, availableDurations, load
             disabled={!isAvailable && !isSelected}
             className={cn(
               'h-10 w-full min-w-0 px-1 text-xs tabular-nums transition-[background-color,box-shadow] duration-100 sm:h-8 md:duration-100',
-              isSelected ? 'text-primary-foreground' : 'text-foreground',
+              isSelected ? 'font-semibold text-primary-foreground' : 'text-foreground',
+              !isSelected && (isAvailable ? 'border-primary/40' : 'bg-muted'),
               isSelected && 'md:ring-2 md:ring-primary/30 md:ring-offset-1 md:ring-offset-background'
             )}
             title={fittingDuration === undefined ? undefined : t('settings.minutes', { n: fittingDuration })}
@@ -778,7 +784,7 @@ export default function AppointmentDialog({
                             data-testid={`duration-option-${minutes}`}
                             className={cn(
                               'h-9 min-w-0 px-0.5 text-[11px] tabular-nums transition-[background-color,box-shadow] duration-100 sm:h-8 md:duration-100',
-                              Number(durationValue) === minutes ? 'text-primary-foreground' : 'text-foreground'
+                              Number(durationValue) === minutes ? 'font-semibold text-primary-foreground shadow-sm' : 'text-foreground'
                             )}
                             onClick={() => setValue('duration', String(minutes) as AppointmentDuration, { shouldDirty: true, shouldValidate: true })}
                           >
@@ -789,18 +795,18 @@ export default function AppointmentDialog({
                     </div>
                   </section>
 
-                  <section aria-label={t('appointment.patient')} className="relative flex min-w-0 flex-col gap-1.5 rounded-2xl border border-slate-300 bg-slate-100 p-2.5 shadow-sm md:rounded-panel md:border-border md:bg-muted/30 md:p-3 md:shadow-none">
+                  <section aria-label={t('appointment.patient')} className="relative flex min-w-0 flex-col gap-1.5 rounded-2xl border border-primary/20 bg-primary/5 p-2.5 shadow-sm md:rounded-panel md:p-3 md:shadow-none">
                     <Label id="appointment-patient-label" htmlFor={selectedPatient ? undefined : 'patient-first-name'} className="text-sm font-medium">
                       {t('appointment.patient')}
                     </Label>
                     {selectedPatient ? (
                       <div className="space-y-2">
-                        <div data-testid="selected-patient" role="status" className="flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
-                          <Check className="h-4 w-4 shrink-0 text-primary" />
+                        <div data-testid="selected-patient" role="status" className="flex items-center gap-2 rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm font-semibold text-success">
+                          <Check className="h-4 w-4 shrink-0" />
                           <span className="min-w-0 break-words">
                             {selectedPatient.name}
                             {selectedPatientRecord && patientDistinction(selectedPatientRecord) && (
-                              <span className="block text-xs text-muted-foreground">{patientDistinction(selectedPatientRecord)}</span>
+                              <span className="block text-xs font-normal text-muted-foreground">{patientDistinction(selectedPatientRecord)}</span>
                             )}
                           </span>
                         </div>

@@ -20,6 +20,23 @@ const appointment = (id, start, end, overrides = {}) => ({
 const previous = appointment('previous', at(9), at(9, 30));
 const current = appointment('current', at(10), at(10, 30));
 
+test('sidebar review lists only finished appointments today and clears after saving or midnight', () => {
+  const yesterday = appointment('old', at(9, 0, 5), at(10, 0, 5));
+  const future = appointment('later', at(14), at(15));
+  const records = [yesterday, previous, current, future];
+  assert.equal(derive(records, at(9)).todaySummary, null);
+  const summary = derive(records, at(10)).todaySummary;
+  assert.equal(summary.total, 1);
+  assert.deepEqual(summary.pending, [previous]);
+  assert.equal(derive(records, at(10, 30)).todaySummary.withoutNotes, 2);
+  const partial = derive([{ ...previous, notes: 'Done' }, current, future, yesterday], at(10, 30)).todaySummary;
+  assert.equal(partial.total, 2);
+  assert.equal(partial.withoutNotes, 1);
+  assert.deepEqual(partial.pending, [current]);
+  assert.equal(derive([{ ...previous, notes: 'Done' }, current], at(10)).todaySummary.withoutNotes, 0);
+  assert.equal(derive(records, at(0, 0, 7)).todaySummary, null);
+});
+
 test('missing note appears at scheduled end, including during an empty slot', () => {
   assert.equal(derive([previous, current], at(9, 29)).previousIds.size, 0);
   assert.deepEqual([...derive([previous, current], at(9, 30)).previousIds], ['previous']);

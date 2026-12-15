@@ -26,10 +26,9 @@ interface WeeklySchedulerProps {
   onUnblockSlot?: (slot: BlockedSlot) => Promise<void>;
   documentationReminderIds?: ReadonlySet<string>;
   onAppointmentsChanged?: () => void;
-  documentationBanner?: React.ReactNode;
 }
 
-export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refreshTrigger = 0, blockedSlots, onUnblockSlot, documentationReminderIds, onAppointmentsChanged, documentationBanner }: WeeklySchedulerProps) {
+export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refreshTrigger = 0, blockedSlots, onUnblockSlot, documentationReminderIds, onAppointmentsChanged }: WeeklySchedulerProps) {
   const { toast } = useToast();
   const { t, dateFnsLocale, initialSettings } = useI18n();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -380,7 +379,6 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                   />
                 </PopoverContent>
               </Popover>
-              {documentationBanner}
           </div>
           <div className="weekly-scheduler bg-muted/5" style={schedulerStyle}>
             <Scheduler
@@ -589,6 +587,7 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                       {...(testId ? { 'data-testid': testId } : {})}
                       data-slot-day={start?.getDay()}
                       data-slot-time={label}
+                      data-booking-label={isEnabled ? t('dashboard.addAppointment') : undefined}
                       data-hour-boundary={end?.getMinutes() === 0 ? 'true' : undefined}
                       data-half-hour-boundary={end?.getMinutes() === 30 ? 'true' : undefined}
                       data-working-day={isEnabled ? 'true' : 'false'}
@@ -619,7 +618,7 @@ export function WeeklyScheduler({ onCreateAppointment, onAppointmentClick, refre
                       className={cn(
                         'relative h-full w-full transition-colors',
                         isEnabled
-                          ? 'cursor-pointer bg-transparent hover:bg-primary/5'
+                          ? 'booking-slot cursor-pointer bg-transparent'
                           : isBlocked
                             ? 'cursor-not-allowed bg-destructive/20 hover:bg-destructive/20'
                             : 'cursor-not-allowed bg-muted/35 hover:bg-muted/35'

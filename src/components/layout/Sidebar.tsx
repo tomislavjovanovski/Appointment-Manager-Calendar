@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import BrandLogo from '@/components/brand/BrandLogo';
 import brand from '@/config/brand.json';
 import { Calendar, CalendarDays, CalendarRange, Users, Settings, RefreshCw, LogOut, PanelLeftClose, PanelLeftOpen, BarChart3 } from 'lucide-react';
@@ -18,6 +19,7 @@ interface SidebarProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
   stats?: SidebarStat[];
+  afterToday?: ReactNode;
   patientStats?: SidebarStat[];
   patientStatsError?: boolean;
   className?: string;
@@ -65,7 +67,7 @@ export function SidebarToggle({ collapsed, className, showLabel = false }: Reado
   );
 }
 
-export function Sidebar({ activeTab, onTabChange, stats = [], className, brandName, logoDataUrl,
+export function Sidebar({ activeTab, onTabChange, stats = [], afterToday, className, brandName, logoDataUrl,
   overviewLoading, overviewError, onOverviewRetry, patientStats = [], patientStatsError, showNavigation = true, settings }: Readonly<SidebarProps>) {
   const { t, initialSettings } = useI18n();
   const { user, logout } = useAuth();
@@ -148,21 +150,24 @@ export function Sidebar({ activeTab, onTabChange, stats = [], className, brandNa
         {stats.length > 0 && (
           <section className={cn(showNavigation && 'mt-5 border-t border-sidebar-border/60 pt-4')} aria-label={t('sidebar.appointmentStats')} data-testid="appointment-stats">
             <h2 className={cn('mb-2 px-2 text-sm font-semibold', compact && 'sr-only')}>{t('sidebar.appointmentStats')}</h2>
-            <dl className={cn('grid grid-cols-2 gap-2', compact && 'grid-cols-1 gap-3')}>
+            <div className={cn('grid grid-cols-2 gap-2', compact && 'grid-cols-1 gap-3')}>
               {stats.map((stat, index) => {
                 const StatIcon = [Calendar, CalendarRange, CalendarDays, BarChart3][index % 4];
                 return (
-                  <div key={stat.label} className={cn('min-w-0 rounded-xl border px-3 py-2.5', compact && 'rounded-lg px-1.5 py-3 text-center',
-                    ['border-primary/20 bg-primary/10 text-primary', 'border-success/20 bg-success/5 text-success', 'border-supplementary/20 bg-supplementary/5 text-supplementary', 'border-sidebar-border/80 bg-muted text-heading'][index] ?? 'border-sidebar-border text-heading')}>
-                    {compact && <StatIcon className="mx-auto mb-1.5 h-3.5 w-3.5" aria-hidden="true" />}
-                    <dt className={cn('min-h-8 text-[11px] font-medium leading-4 text-sidebar-foreground', compact && 'min-h-0')}>{stat.label}</dt>
-                    <dd className={cn('mt-1 text-2xl font-semibold leading-none tabular-nums', compact && 'mt-2')}>
-                      {overviewLoading || overviewError ? '--' : stat.value}
-                    </dd>
-                  </div>
+                  <dl key={stat.label} className={cn('grid min-w-0 gap-1', index === 0 && !!afterToday && 'border-b border-sidebar-border/80 pb-3')}>
+                    <div className={cn('min-w-0 rounded-xl border px-3 py-2.5', compact && 'rounded-lg px-1.5 py-3 text-center',
+                      ['border-primary/20 bg-primary/10 text-primary', 'border-success/20 bg-success/5 text-success', 'border-supplementary/20 bg-supplementary/5 text-supplementary', 'border-sidebar-border/80 bg-muted text-heading'][index] ?? 'border-sidebar-border text-heading')}>
+                      {compact && <StatIcon className="mx-auto mb-1.5 h-3.5 w-3.5" aria-hidden="true" />}
+                      <dt className={cn('min-h-8 text-[11px] font-medium leading-4 text-sidebar-foreground', compact && 'min-h-0')}>{stat.label}</dt>
+                      <dd className={cn('mt-1 text-2xl font-semibold leading-none tabular-nums', compact && 'mt-2')}>
+                        {overviewLoading || overviewError ? '--' : stat.value}
+                      </dd>
+                    </div>
+                    {index === 0 && afterToday}
+                  </dl>
                 );
               })}
-            </dl>
+            </div>
             {!overviewLoading && overviewError && onOverviewRetry && (
               <div className="mt-3 space-y-2 px-2">
                 <p role="alert" className="text-xs text-destructive">{t('sidebar.overviewFailed')}</p>

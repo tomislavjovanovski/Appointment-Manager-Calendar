@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { addDays, addMinutes, format, startOfDay } from 'date-fns';
+import { addDays, addMinutes, format, isToday, isTomorrow, startOfDay } from 'date-fns';
 import { Loader2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -64,6 +64,26 @@ export function FindNextAvailable({ open, onOpenChange, onSelect, triggerRef }: 
     return () => { active = false; };
   }, [open, duration, retry]);
 
+  const groups = new Map<number, Date[]>();
+  for (const result of results) {
+    const day = startOfDay(result).getTime();
+    const times = groups.get(day);
+    if (times) times.push(result);
+    else groups.set(day, [result]);
+  }
+
+  const selectResult = (result: Date) => {
+    if (result.getTime() < Date.now()) {
+      setResults([]);
+      setState('loading');
+      setRetry((value) => value + 1);
+      return;
+    }
+    handingOff.current = true;
+    onOpenChange(false);
+    onSelect(result, duration);
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" onCloseAutoFocus={(event) => {
@@ -124,31 +144,36 @@ export function FindNextAvailable({ open, onOpenChange, onSelect, triggerRef }: 
             <div className="space-y-3" data-testid="find-available-results">
               <output className="block text-sm font-medium">{t('availability.results', { count: results.length })}</output>
               <p className="text-xs text-muted-foreground">{t('availability.notReserved')}</p>
-              <div className="max-h-64 space-y-2 overflow-y-auto">
-                {results.map((result) => (
-                  <Button
-                    key={result.getTime()}
-                    type="button"
-                    variant="outline"
-                    data-testid="find-available-result"
-                    data-start={result.toISOString()}
-                    className="h-auto w-full justify-between gap-2 whitespace-normal px-3 py-2 text-left"
-                    onClick={() => {
-                      if (result.getTime() < Date.now()) {
-                        setResults([]);
-                        setState('loading');
-                        setRetry((value) => value + 1);
-                        return;
-                      }
-                      handingOff.current = true;
-                      onOpenChange(false);
-                      onSelect(result, duration);
-                    }}
-                  >
-                    <span>{format(result, 'EEE, d MMM yyyy', { locale: dateFnsLocale })}</span>
-                    <span className="shrink-0 tabular-nums">{format(result, 'HH:mm')} – {format(addMinutes(result, duration), 'HH:mm')}</span>
-                  </Button>
-                ))}
+              <div className="max-h-64 space-y-3 overflow-y-auto p-1">
+                {Array.from(groups, ([day, times]) => {
+                  const relative = isToday(day) ? t('scheduler.nav.today') : isTomorrow(day) ? t('availability.tomorrow') : '';
+                  const date = format(day, 'EEE, d MMM yyyy', { locale: dateFnsLocale });
+                  return (
+                    <fieldset key={day} className="min-w-0">
+                      <legend className="mb-1.5 text-xs font-medium text-muted-foreground">
+                        {relative && <span className="font-semibold text-heading">{relative} · </span>}{date}
+                      </legend>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {times.map((result) => (
+                          <Button
+                            key={result.getTime()}
+                            type="button"
+                            variant="outline"
+                            data-testid="find-available-result"
+                            data-start={result.toISOString()}
+                            className={`min-w-0 justify-start px-2 font-semibold tabular-nums ${
+                              result === results[0] ? 'border-success/60 bg-success/5 text-success hover:border-success hover:bg-success/10 hover:text-success' : ''
+                            }`}
+                            onClick={() => selectResult(result)}
+                          >
+                            {format(result, 'HH:mm')} – {format(addMinutes(result, duration), 'HH:mm')}
+                            {result === results[0] && <span className="ml-auto text-xs font-medium">{t('availability.earliest')}</span>}
+                          </Button>
+                        ))}
+                      </div>
+                    </fieldset>
+                  );
+                })}
               </div>
             </div>
           )}

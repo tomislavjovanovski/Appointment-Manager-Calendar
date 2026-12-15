@@ -28,6 +28,13 @@ const props = {
 const render = (overrides) => renderToStaticMarkup(React.createElement(FreeStartTimes, { ...props, ...overrides }));
 const buttons = (html) => [...html.matchAll(/<button\b([^>]*)>/g)].map((match) => match[1]);
 
+test('booking summary tracks duration and only highlights a verified available start', () => {
+  assert.match(render({ duration: 45 }), /30\/10\/2026 · 10:00 – 10:45/);
+  for (const state of [{ loading: true }, { error: true }, { starts: [] }]) {
+    assert.doesNotMatch(render(state), /selected-time-range/);
+  }
+});
+
 test('opening refreshes availability and closing prevents stale responses from updating it', () => {
   const effect = source.match(/useEffect\(\(\) => \{\s*if \(!open\) return;\s*let isMounted = true;[\s\S]*?\}, \[open, refreshTrigger\]\);/);
   assert.ok(effect);

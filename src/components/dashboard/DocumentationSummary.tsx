@@ -12,52 +12,47 @@ import { cn } from '@/lib/utils';
 import { appointmentTypeLabel, getAppointmentType } from '@/lib/appointmentTypes';
 
 interface Props {
-  summaries: DocumentationDay[];
-  latestEnded: Appointment | null;
+  summary: DocumentationDay;
   dismissed: ReadonlySet<string>;
   onDismiss: (key: string) => void;
   onReview: (day: string) => void;
-  onAppointmentClick: (appointment: Appointment) => void;
 }
 
-export function DocumentationSummary({ summaries, latestEnded, dismissed, onDismiss, onReview, onAppointmentClick }: Props) {
+export function DocumentationSummary({ summary, dismissed, onDismiss, onReview }: Props) {
   const { t, dateFnsLocale } = useI18n();
-  const summary = summaries.find((day) => day.withoutNotes > 0);
-  const latestDay = latestEnded ? format(new Date(appointmentTimes(latestEnded).start), 'yyyy-MM-dd') : null;
-  const showLatest = latestEnded && !summaries.some((day) => day.day === latestDay) &&
-    !dismissed.has(`appointment:${latestEnded.id}`);
-  if (!showLatest && !summary) return null;
-  const key = showLatest ? `appointment:${latestEnded.id}` : `day:${summary.day}`;
-  const acknowledged = !showLatest && summary.pending.every((appointment) => appointment.documentationReviewedAt);
-  const quiet = dismissed.has(key) || acknowledged;
+  const key = `${summary.day}:${summary.pending.map(({ id }) => id).join(',')}`;
+  const quiet = dismissed.has(key) || summary.pending.every((appointment) => appointment.documentationReviewedAt);
+  const label = t('documentation.gentleSummary', {
+    count: summary.withoutNotes,
+    total: summary.total,
+    date: format(localDayDate(summary.day), 'd MMM', { locale: dateFnsLocale }),
+  });
 
   return (
-    <div data-testid={showLatest ? 'latest-documentation-banner' : 'documentation-summary'}
-      data-day={showLatest ? latestDay : summary.day} data-dismissed={quiet ? 'true' : 'false'}
+    <div data-testid="documentation-summary" data-day={summary.day} data-dismissed={quiet ? 'true' : 'false'}
       className={cn(
-        'ml-auto flex min-w-0 flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs',
+        'relative rounded-lg border text-center transition-colors',
         quiet ? 'border-border bg-muted/40 text-muted-foreground'
-          : showLatest ? 'border-orange-300 bg-orange-100 text-orange-950 dark:border-orange-700 dark:bg-orange-950 dark:text-orange-100'
-            : 'border-orange-400 bg-orange-200 text-orange-950 dark:border-orange-600 dark:bg-orange-900 dark:text-orange-50'
+          : 'border-orange-300 bg-orange-100 text-orange-800 hover:bg-orange-200 dark:border-orange-700 dark:bg-orange-950 dark:text-orange-200 dark:hover:bg-orange-900'
       )}>
-      <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <p className="min-w-0" role={quiet ? undefined : 'status'}>
-        {showLatest
-          ? t('documentation.latestEnded', { name: latestEnded.patientName })
-          : t('documentation.gentleSummary', {
-            count: summary.withoutNotes,
-            date: format(localDayDate(summary.day), 'd MMM', { locale: dateFnsLocale }),
-          })}
-      </p>
-      <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs font-semibold hover:bg-black/5 hover:text-inherit dark:hover:bg-white/10"
-        data-testid={showLatest ? 'edit-latest-documentation' : 'review-documentation'}
-        onClick={() => showLatest ? onAppointmentClick(latestEnded) : onReview(summary.day)}>
-        {t(showLatest ? 'documentation.editNotes' : 'documentation.reviewShort')}
-      </Button>
-      {!quiet && <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0 hover:bg-black/5 hover:text-inherit dark:hover:bg-white/10"
-        data-testid="dismiss-documentation" aria-label={t('documentation.dismiss')} onClick={() => onDismiss(key)}>
-        <X className="h-3 w-3" aria-hidden="true" />
-      </Button>}
+      <dt>
+        <button type="button" data-testid="review-documentation" title={label} aria-haspopup="dialog"
+          aria-label={`${t('documentation.reviewShort')}. ${label}`} onClick={() => onReview(summary.day)}
+          className="block w-full pt-3 text-balance text-[11px] font-medium leading-4 after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
+          <Pencil className="mx-auto mb-1.5 h-3.5 w-3.5" aria-hidden="true" />
+          {t('documentation.withoutNotesShort')}
+        </button>
+      </dt>
+      <dd className="mt-1 pb-3 text-lg font-semibold leading-none tabular-nums">
+        <span aria-live="polite" aria-atomic="true" className="break-words">
+          <span data-testid="pending-note-count">{summary.withoutNotes}</span>
+          <span className="text-xs font-medium"><span className="mx-0.5">/</span>{summary.total}</span>
+        </span>
+        {!quiet && <button type="button" className="absolute right-0 top-0 grid h-6 w-6 place-items-center rounded-md hover:bg-orange-500/15"
+          data-testid="dismiss-documentation" aria-label={t('documentation.dismiss')} onClick={() => onDismiss(key)}>
+          <X className="h-3 w-3" aria-hidden="true" />
+        </button>}
+      </dd>
     </div>
   );
 }

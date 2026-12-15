@@ -283,6 +283,17 @@ All colors MUST be HSL.
     min-width: 0 !important;
   }
 
+  @media (hover: hover) and (pointer: fine) {
+    .weekly-scheduler .booking-slot:hover:not(:active) {
+      background-color: hsl(var(--primary) / 0.08);
+    }
+
+    .weekly-scheduler .booking-slot:hover:not(:active)::after {
+      content: "+\00a0" attr(data-booking-label);
+      @apply pointer-events-none absolute inset-0 grid place-items-center whitespace-normal text-center text-[15px] font-medium leading-tight text-primary;
+    }
+  }
+
   /* The scheduler's current-time marker has two empty children: dot and line. */
   .weekly-scheduler .rs__cell > div[style*="top:"]:has(> div:empty + div:empty) {
     display: none;

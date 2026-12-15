@@ -169,13 +169,10 @@ const Index = () => {
   }, []);
 
   const documentation = useDocumentationReminders(sidebarAppointments, handleRefresh);
-  const todayDocumentation = documentation.summaries.filter((summary) => summary.day === documentation.today);
-  const selectedDocumentationSummary = documentation.summaries.find((summary) => summary.day === documentationReviewDay);
-
-  const handleDocumentationReview = (day: string) => {
-    setDocumentationReviewDay(day);
-    setActiveTab('dashboard');
-  };
+  const todayDocumentation = documentation.todaySummary;
+  const selectedDocumentationSummary = documentationReviewDay === documentation.today
+    ? todayDocumentation
+    : documentation.summaries.find((summary) => summary.day === documentationReviewDay);
 
   const handleDocumentationNotesSave = async (notes: { id: string; notes: string }[]) => {
     try {
@@ -205,7 +202,7 @@ const Index = () => {
   const selectedNeedsReminderReview = selectedAppointment &&
     !sidebarAppointments.find((appointment) => appointment.id === selectedAppointment.id)?.documentationReviewedAt &&
     (documentation.previousIds.has(selectedAppointment.id) ||
-     todayDocumentation.some((summary) => summary.pending.some((appointment) => appointment.id === selectedAppointment.id)));
+     todayDocumentation?.pending.some((appointment) => appointment.id === selectedAppointment.id));
   const selectedNeedsReview = selectedNeedsReminderReview ||
     (selectedAppointment && documentation.latestEnded?.id === selectedAppointment.id);
 
@@ -531,18 +528,6 @@ const Index = () => {
                     onUnblockSlot={handleUnblockSlot}
                     documentationReminderIds={documentation.previousIds}
                     onAppointmentsChanged={handleRefresh}
-                    documentationBanner={
-                      <Suspense fallback={null}>
-                        <DocumentationSummary
-                          summaries={overviewError ? [] : todayDocumentation}
-                          latestEnded={overviewError ? null : documentation.latestEnded}
-                          dismissed={dismissedDocumentation}
-                          onDismiss={(key) => setDismissedDocumentation((current) => new Set(current).add(key))}
-                          onReview={handleDocumentationReview}
-                          onAppointmentClick={handleAppointmentClick}
-                        />
-                      </Suspense>
-                    }
                   />
                 </Suspense>
             )}
@@ -585,6 +570,16 @@ const Index = () => {
         activeTab={activeTab}
         onTabChange={handleTabChange}
         stats={sidebarStatItems}
+        afterToday={!isMobile && !overviewError && todayDocumentation && todayDocumentation.withoutNotes > 0 && (
+          <Suspense fallback={null}>
+            <DocumentationSummary
+              summary={todayDocumentation}
+              dismissed={dismissedDocumentation}
+              onDismiss={(key) => setDismissedDocumentation((current) => new Set(current).add(key))}
+              onReview={setDocumentationReviewDay}
+            />
+          </Suspense>
+        )}
         patientStats={patientStatItems}
         patientStatsError={patientStatsError || overviewError}
         brandName={brandName}
@@ -641,7 +636,7 @@ const Index = () => {
         </Tabs>
       </main>
       
-      {selectedDocumentationSummary && activeTab === 'dashboard' && (
+      {selectedDocumentationSummary && (
         <Suspense fallback={null}>
           <DocumentationReviewDialog key={selectedDocumentationSummary.day}
             summary={selectedDocumentationSummary}

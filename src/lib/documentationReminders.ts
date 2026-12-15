@@ -53,6 +53,7 @@ export function deriveDocumentationReminders(appointments: Appointment[], now: n
 
   const previousIds = new Set<string>();
   const summaries: DocumentationDay[] = [];
+  let todaySummary: DocumentationDay | null = null;
   let latestEnded: Appointment | null = null;
   const today = localDayKey(new Date(now));
   const midnight = new Date(now);
@@ -73,18 +74,21 @@ export function deriveDocumentationReminders(appointments: Appointment[], now: n
       if (ended) latestEnded = ended.appointment;
     }
 
-    if (entries.some(({ end }) => end > now)) continue;
-    const pending = entries.filter(({ appointment }) => !hasMeaningfulNote(appointment.notes))
+    const finished = day === today ? entries.filter(({ end }) => end <= now) : entries;
+    if (!finished.length || (day !== today && entries.some(({ end }) => end > now))) continue;
+    const pending = finished.filter(({ appointment }) => !hasMeaningfulNote(appointment.notes))
       .map(({ appointment }) => appointment);
-    summaries.push({
+    const summary = {
       day,
-      total: entries.length,
-      completed: entries.filter(({ appointment }) => appointment.status === 'completed').length,
-      withNotes: entries.length - pending.length,
+      total: finished.length,
+      completed: finished.filter(({ appointment }) => appointment.status === 'completed').length,
+      withNotes: finished.length - pending.length,
       withoutNotes: pending.length,
       pending,
-    });
+    };
+    if (day === today) todaySummary = summary;
+    if (finished.length === entries.length) summaries.push(summary);
   }
   summaries.sort((a, b) => b.day.localeCompare(a.day));
-  return { previousIds, summaries, invalidIds, latestEnded, nextBoundary, today };
+  return { previousIds, summaries, todaySummary, invalidIds, latestEnded, nextBoundary, today };
 }
